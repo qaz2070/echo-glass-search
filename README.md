@@ -35,12 +35,10 @@ EchoMusic 的液态玻璃／毛玻璃双材质插件，给按钮、卡片、播�
 ![深色推荐歌单](screenshots/dark/03.png)
 
 ### 特色动态背景
-![动态背景 04](screenshots/dynamic-background/04.png)
-![动态背景 05](screenshots/dynamic-background/05.png)
-![歌词流体背景](screenshots/dynamic-background/06.png)
+![特色动态背景演示](screenshots/dynamic-background/demo.gif)
 
 ### 封面隧道
-![封面隧道](screenshots/tunnel/07.png)
+![封面隧道演示](screenshots/tunnel/demo.gif)
 
 ## 构建
 
