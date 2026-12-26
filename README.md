@@ -37,6 +37,9 @@ EchoMusic 的液态玻璃／毛玻璃双材质插件，给按钮、卡片、播�
 ### 特色动态背景
 ![特色动态背景演示](screenshots/dynamic-background/demo.gif)
 
+### 个性化壁纸
+![个性化壁纸](screenshots/personalized-wallpaper/01.jpg)
+
 ### 封面隧道
 ![封面隧道演示](screenshots/tunnel/demo.gif)
 
