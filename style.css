@@ -1,0 +1,2486 @@
+/* 折射玻璃 · 浮层 v2.0.0
+ *
+ * 零延迟纯 CSS 玻璃：直接作用在宿主浮层本体（宿主自己的类名），第一帧即玻璃。
+ *   backdrop-filter: blur + saturate + brightness   —— 合成器直接采样身后画面，无冷启动
+ *   分层背景：主题色玻璃底 + 顶部斜向高光 + 细噪点（feTurbulence，静态纹理，不占 JS）
+ *   描边 + 内高光 + 外投影 —— 玻璃厚度与轮廓
+ *
+ * 覆盖的宿主浮层：
+ *   .echo-popover-content / .echo-select-content  所有锚定弹层、菜单、EchoSelect 下拉、账号卡
+ *   .dialog-content                               所有对话框 / 设置面板
+ *   .drawer-panel                                 播放队列、批量操作、评论、主题侧拉
+ *   .song-context-menu / .titlebar-more-menu      歌曲右键菜单、标题栏更多菜单
+ *   .tb-search-panel / .toast-card / .login-panel-card / .echo-date-picker-content
+ */
+
+html[data-egg-on] :is(
+  .echo-popover-content,
+  .echo-select-content,
+  .dialog-content,
+  .drawer-panel,
+  .song-context-menu,
+  .titlebar-more-menu,
+  .tb-search-panel,
+  .toast-card,
+  .login-panel-card,
+  .echo-date-picker-content
+) {
+  /* 亮色玻璃配方（默认） */
+  --egg-tint: rgba(255, 255, 255, 0.42);
+  --egg-edge: rgba(255, 255, 255, 0.62);
+  --egg-hi: rgba(255, 255, 255, 0.58);
+  --egg-lo: rgba(255, 255, 255, 0.10);
+  --egg-shade: rgba(255, 255, 255, 0.10);
+  --egg-shadow: 0 18px 48px rgba(15, 23, 42, 0.16), 0 2px 8px rgba(15, 23, 42, 0.08);
+  --egg-blur: 7px;
+
+  --egg-sheen: linear-gradient(180deg, var(--egg-hi) 0%, var(--egg-lo) 26%, transparent 58%);
+  --egg-grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)' opacity='.26'/%3E%3C/svg%3E");
+
+  --floating-surface-bg: transparent;
+  --floating-surface-filter: none;
+
+  background-color: var(--egg-tint) !important;
+  background-image: var(--egg-sheen), var(--egg-grain) !important;
+  background-repeat: no-repeat, repeat !important;
+  background-size: auto, 140px 140px !important;
+  -webkit-backdrop-filter: blur(var(--egg-blur)) saturate(170%) brightness(1.04) !important;
+  backdrop-filter: blur(var(--egg-blur)) saturate(170%) brightness(1.04) !important;
+  border-color: var(--egg-edge) !important;
+  box-shadow:
+    var(--egg-shadow),
+    inset 0 1px 0 var(--egg-hi),
+    inset 0 -1px 0 var(--egg-shade),
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.30) !important;
+}
+
+/* 暗色玻璃配方 */
+html.dark[data-egg-on] :is(
+  .echo-popover-content,
+  .echo-select-content,
+  .dialog-content,
+  .drawer-panel,
+  .song-context-menu,
+  .titlebar-more-menu,
+  .tb-search-panel,
+  .toast-card,
+  .echo-date-picker-content
+),
+html[data-theme="dark"][data-egg-on] :is(
+  .echo-popover-content,
+  .echo-select-content,
+  .dialog-content,
+  .drawer-panel,
+  .song-context-menu,
+  .titlebar-more-menu,
+  .tb-search-panel,
+  .toast-card,
+  .echo-date-picker-content
+),
+html[data-egg-on] body.dark :is(
+  .echo-popover-content,
+  .echo-select-content,
+  .dialog-content,
+  .drawer-panel,
+  .song-context-menu,
+  .titlebar-more-menu,
+  .tb-search-panel,
+  .toast-card,
+  .echo-date-picker-content
+) {
+  --egg-tint: rgba(24, 24, 28, 0.34);
+  --egg-edge: rgba(255, 255, 255, 0.16);
+  --egg-hi: rgba(255, 255, 255, 0.15);
+  --egg-lo: rgba(255, 255, 255, 0.04);
+  --egg-shade: rgba(0, 0, 0, 0.28);
+  --egg-shadow: 0 24px 60px rgba(0, 0, 0, 0.48), 0 2px 10px rgba(0, 0, 0, 0.35);
+  --egg-blur: 5px;
+}
+
+/* 登录卡固定亮色设计：暗色主题下仍是亮玻璃 */
+html.dark[data-egg-on] .login-panel-card,
+html[data-theme="dark"][data-egg-on] .login-panel-card,
+html[data-egg-on] body.dark .login-panel-card {
+  --egg-tint: rgba(255, 255, 255, 0.74);
+  --egg-edge: rgba(255, 255, 255, 0.78);
+  --egg-hi: rgba(255, 255, 255, 0.80);
+  --egg-lo: rgba(255, 255, 255, 0.16);
+  --egg-shade: rgba(255, 255, 255, 0.16);
+  --egg-shadow: 0 24px 60px rgba(0, 0, 0, 0.42), 0 2px 10px rgba(0, 0, 0, 0.25);
+  --egg-blur: 10px;
+}
+
+/* 浮层内部自带的实色外壳/白膜：清掉，让玻璃连续透出来 */
+html[data-egg-on] :is(
+  .echo-popover-content,
+  .echo-select-content,
+  .dialog-content,
+  .drawer-panel,
+  .song-context-menu,
+  .titlebar-more-menu,
+  .tb-search-panel,
+  .toast-card,
+  .login-panel-card,
+  .echo-date-picker-content
+) :is(.floating-surface-fill, .floating-surface-shadow, .search-hot-card) {
+  background: transparent !important;
+  background-image: none !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+html[data-egg-on] :is(
+  .echo-popover-content,
+  .echo-select-content,
+  .dialog-content,
+  .drawer-panel,
+  .song-context-menu,
+  .titlebar-more-menu,
+  .tb-search-panel,
+  .toast-card,
+  .login-panel-card,
+  .echo-date-picker-content
+) :is(.floating-surface-arrow, .floating-surface-material) {
+  background: transparent !important;
+  background-image: none !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  opacity: 0 !important;
+}
+html[data-egg-on] :is(
+  .echo-popover-content,
+  .echo-select-content,
+  .dialog-content,
+  .drawer-panel,
+  .song-context-menu,
+  .titlebar-more-menu,
+  .tb-search-panel,
+  .toast-card,
+  .login-panel-card,
+  .echo-date-picker-content
+) .floating-surface-material {
+  pointer-events: none !important;
+}
+
+/* 不支持 backdrop-filter：退回近似实色玻璃，仍不闪 */
+@supports not ((-webkit-backdrop-filter: blur(1px)) or (backdrop-filter: blur(1px))) {
+  html[data-egg-on] :is(
+    .echo-popover-content,
+    .echo-select-content,
+    .dialog-content,
+    .drawer-panel,
+    .song-context-menu,
+    .titlebar-more-menu,
+    .tb-search-panel,
+    .toast-card,
+    .login-panel-card,
+    .echo-date-picker-content
+  ) {
+    --egg-tint: rgba(248, 249, 252, 0.94);
+  }
+  html.dark[data-egg-on] :is(
+    .echo-popover-content,
+    .echo-select-content,
+    .dialog-content,
+    .drawer-panel,
+    .song-context-menu,
+    .titlebar-more-menu,
+    .tb-search-panel,
+    .toast-card,
+    .echo-date-picker-content
+  ),
+  html[data-theme="dark"][data-egg-on] :is(
+    .echo-popover-content,
+    .echo-select-content,
+    .dialog-content,
+    .drawer-panel,
+    .song-context-menu,
+    .titlebar-more-menu,
+    .tb-search-panel,
+    .toast-card,
+    .echo-date-picker-content
+  ) {
+    --egg-tint: rgba(34, 34, 38, 0.94);
+  }
+}
+
+/* ---------- 主题切换按钮（GlassThemeToggle，设置页「深浅色模式」行） ---------- */
+.egg-theme-slot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex: 0 0 auto;
+  margin-left: auto;
+}
+.egg-theme-toggle {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  color: inherit;
+  background:
+    linear-gradient(145deg, rgba(255, 255, 255, 0.62), rgba(255, 255, 255, 0.16));
+  border: 1px solid rgba(255, 255, 255, 0.65);
+  box-shadow:
+    0 6px 18px rgba(0, 0, 0, 0.14),
+    inset 0 1px 1px rgba(255, 255, 255, 0.85),
+    inset 0 -2px 6px rgba(255, 255, 255, 0.2);
+  -webkit-backdrop-filter: blur(12px) saturate(165%);
+  backdrop-filter: blur(12px) saturate(165%);
+  transition: transform 0.16s ease, background-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.egg-theme-toggle svg {
+  width: 20px;
+  height: 20px;
+  display: block;
+  pointer-events: none;
+}
+.egg-theme-toggle:hover {
+  transform: translateY(-1px);
+  box-shadow:
+    0 9px 22px rgba(0, 0, 0, 0.18),
+    inset 0 1px 1px rgba(255, 255, 255, 0.9),
+    inset 0 -2px 6px rgba(255, 255, 255, 0.24);
+}
+.egg-theme-toggle:active {
+  transform: scale(0.94);
+}
+.egg-theme-toggle:focus-visible {
+  outline: 2px solid rgba(255, 255, 255, 0.85);
+  outline-offset: 2px;
+}
+html.dark .egg-theme-toggle {
+  color: #fff;
+  background:
+    linear-gradient(145deg, rgba(255, 255, 255, 0.24), rgba(255, 255, 255, 0.05));
+  border-color: rgba(255, 255, 255, 0.3);
+  box-shadow:
+    0 6px 18px rgba(0, 0, 0, 0.38),
+    inset 0 1px 1px rgba(255, 255, 255, 0.38),
+    inset 0 -2px 6px rgba(255, 255, 255, 0.08);
+}
+
+/* ---------- 「更多应用」菜单里的快捷浅色/深色开关 ---------- */
+.egg-more-theme {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 34px;
+  margin: 0 0 6px;
+  padding: 0 6px 0 10px;
+}
+.egg-more-theme-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-text-main, inherit);
+  white-space: nowrap;
+}
+.egg-more-theme-slot {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+.egg-theme-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.06);
+  border: 1px solid rgba(0, 0, 0, 0.05);
+}
+.egg-theme-switch button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 9px;
+  margin: 0;
+  border: 0;
+  border-radius: 999px;
+  cursor: pointer;
+  background: transparent;
+  color: var(--color-text-secondary, rgba(0, 0, 0, 0.55));
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  transition: background-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+  -webkit-tap-highlight-color: transparent;
+}
+.egg-theme-switch button svg {
+  width: 14px;
+  height: 14px;
+  display: block;
+  flex: 0 0 auto;
+  pointer-events: none;
+}
+.egg-theme-switch button span {
+  pointer-events: none;
+}
+.egg-theme-switch button:hover {
+  color: var(--color-text-main, rgba(0, 0, 0, 0.85));
+}
+.egg-theme-switch button[aria-pressed="true"] {
+  color: var(--color-text-main, #111);
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.75);
+}
+html.dark .egg-theme-switch {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.08);
+}
+html.dark .egg-theme-switch button {
+  color: rgba(255, 255, 255, 0.55);
+}
+html.dark .egg-theme-switch button:hover {
+  color: rgba(255, 255, 255, 0.9);
+}
+html.dark .egg-theme-switch button[aria-pressed="true"] {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.2);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+}
+
+/* ===== v4.81.0 玻璃材质档：设置页与「更多应用」两处双选行 ===== */
+.egg-material-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.egg-material-label {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-text-main, inherit);
+  white-space: nowrap;
+}
+.egg-material-switch button {
+  font-size: 11px;
+  padding: 0 8px;
+}
+/* ===== 毛玻璃档 D：照搬 echo-ios-glass 的 iOS 18 薄雾工艺（完整四层合成）=====
+ * 固定为用户当前实测运行时：scheme=frost, mode=thin, k=0.35, edge=0.15,
+ * shadow=0.3, theme=4(10%), grain=0.003, autoDark=true
+ * 四层：球冠体积光 + 底部暗部(none) + 3‰ SVG 噪点 + 竖向渐变雾膜
+ * 板边：7 条 inset 方向性厚边（--egg-gls-e 0.045 × k 0.35，几乎无白边）
+ * 滤镜：blur(分区) contrast(1.14) saturate(142%) brightness(0.99)
+ */
+html[data-egg-on] {
+  --egg-gls-k: 0.35;
+  --egg-gls-s: 0.3;
+  --egg-gls-e: 0.045;
+  --egg-gls-sheen-a: 0.2325;
+  --egg-gls-lbg: 0.29;
+  --egg-gls-hi: rgb(255 255 255);
+  --egg-gls-tint: rgb(255 255 255);
+  --egg-gls-dye: color-mix(in srgb, var(--egg-gls-tint), var(--color-primary, #00cc65) 10%);
+  --egg-gls-grain: url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%2296%22%20height%3D%2296%22%3E%3Cfilter%20id%3D%22n%22%20x%3D%220%22%20y%3D%220%22%20width%3D%22100%25%22%20height%3D%22100%25%22%3E%3CfeTurbulence%20type%3D%22fractalNoise%22%20baseFrequency%3D%22.9%22%20numOctaves%3D%222%22%20stitchTiles%3D%22stitch%22%2F%3E%3CfeColorMatrix%20type%3D%22saturate%22%20values%3D%220%22%2F%3E%3C%2Ffilter%3E%3Crect%20width%3D%2296%22%20height%3D%2296%22%20filter%3D%22url%28%23n%29%22%20opacity%3D%220.003%22%2F%3E%3C%2Fsvg%3E");
+  --egg-gls-a-sb: 14.2%;
+  --egg-gls-a-pl: 15%;
+  --egg-gls-a-ct: 14.2%;
+  --egg-gls-a-20: 20%;
+  --egg-gls-a-22: 22%;
+  --egg-gls-a-75: 75%;
+  --egg-gls-blur-sb: 16px;
+  --egg-gls-blur-pl: 12px;
+  --egg-gls-blur-ct: 14px;
+  --egg-gls-volume:
+    linear-gradient(180deg, rgb(255 255 255 / calc(1.45 * var(--egg-gls-lbg) * var(--egg-gls-k))) 0%, rgb(255 255 255 / 0) 52%),
+    radial-gradient(120% 160% at 50% -25%, rgb(255 255 255 / calc(0.65 * var(--egg-gls-lbg) * var(--egg-gls-k))) 0%, rgb(255 255 255 / 0) 60%),
+    radial-gradient(105% 130% at 50% 50%, rgb(255 255 255 / 0) 38%, rgb(0 0 0 / calc(0.45 * var(--egg-gls-lbg) * var(--egg-gls-k))) 100%);
+  --egg-gls-ring:
+    inset 2px 2px 0 -1px rgb(255 255 255 / calc(var(--egg-gls-e) * 1.75 * var(--egg-gls-k))),
+    inset -2px -3px 0 -1px rgb(0 0 0 / calc(var(--egg-gls-e) * 0.78 * var(--egg-gls-k))),
+    inset 0 0 0 0.5px rgb(255 255 255 / calc(var(--egg-gls-e) * 1.15 * var(--egg-gls-k))),
+    inset 0 1px 0 0 rgb(255 255 255 / calc(var(--egg-gls-e) * 2.4 * var(--egg-gls-k))),
+    inset 0 3px 9px -6px rgb(255 255 255 / calc(var(--egg-gls-e) * 2.0 * var(--egg-gls-k))),
+    inset 0 -1px 0 0 rgb(0 0 0 / calc(var(--egg-gls-e) * 0.5 * var(--egg-gls-k))),
+    inset 0 0 10px -6px rgb(0 0 0 / calc(var(--egg-gls-e) * 0.45 * var(--egg-gls-k)));
+  --egg-gls-shadow: 0 calc(4px * var(--egg-gls-s)) calc(18px * var(--egg-gls-s)) rgb(0 0 0 / calc(0.20 * var(--egg-gls-s)));
+  --egg-gls-bg-ct:
+    var(--egg-gls-volume), none, var(--egg-gls-grain),
+    linear-gradient(
+      color-mix(in srgb, var(--egg-gls-hi) calc(var(--egg-gls-a-ct) * var(--egg-gls-sheen-a) * var(--egg-gls-k)), transparent) 0%,
+      color-mix(in srgb, var(--egg-gls-dye) var(--egg-gls-a-ct), transparent) 46%,
+      color-mix(in srgb, var(--egg-gls-dye) calc(var(--egg-gls-a-ct) * 0.94), transparent) 100%
+    );
+  --egg-gls-bg-sb:
+    var(--egg-gls-volume), none, var(--egg-gls-grain),
+    linear-gradient(
+      color-mix(in srgb, var(--egg-gls-hi) calc(var(--egg-gls-a-sb) * var(--egg-gls-sheen-a) * var(--egg-gls-k)), transparent) 0%,
+      color-mix(in srgb, var(--egg-gls-dye) var(--egg-gls-a-sb), transparent) 46%,
+      color-mix(in srgb, var(--egg-gls-dye) calc(var(--egg-gls-a-sb) * 0.94), transparent) 100%
+    );
+  --egg-gls-bg-pl:
+    var(--egg-gls-volume), none, var(--egg-gls-grain),
+    linear-gradient(
+      color-mix(in srgb, var(--egg-gls-hi) calc(var(--egg-gls-a-pl) * var(--egg-gls-sheen-a) * var(--egg-gls-k)), transparent) 0%,
+      color-mix(in srgb, var(--egg-gls-dye) var(--egg-gls-a-pl), transparent) 46%,
+      color-mix(in srgb, var(--egg-gls-dye) calc(var(--egg-gls-a-pl) * 0.94), transparent) 100%
+    );
+  --egg-gls-bg-20:
+    var(--egg-gls-volume), none, var(--egg-gls-grain),
+    linear-gradient(
+      color-mix(in srgb, var(--egg-gls-hi) calc(var(--egg-gls-a-20) * var(--egg-gls-sheen-a) * var(--egg-gls-k)), transparent) 0%,
+      color-mix(in srgb, var(--egg-gls-dye) var(--egg-gls-a-20), transparent) 46%,
+      color-mix(in srgb, var(--egg-gls-dye) calc(var(--egg-gls-a-20) * 0.94), transparent) 100%
+    );
+  --egg-gls-bg-22:
+    var(--egg-gls-volume), none, var(--egg-gls-grain),
+    linear-gradient(
+      color-mix(in srgb, var(--egg-gls-hi) calc(var(--egg-gls-a-22) * var(--egg-gls-sheen-a) * var(--egg-gls-k)), transparent) 0%,
+      color-mix(in srgb, var(--egg-gls-dye) var(--egg-gls-a-22), transparent) 46%,
+      color-mix(in srgb, var(--egg-gls-dye) calc(var(--egg-gls-a-22) * 0.94), transparent) 100%
+    );
+  /* 迷你窗专用 75% 薄雾：与主窗口 14.2% / 15% / 20% / 22% 隔离 */
+  --egg-gls-bg-75:
+    var(--egg-gls-volume), none, var(--egg-gls-grain),
+    linear-gradient(
+      color-mix(in srgb, var(--egg-gls-hi) calc(var(--egg-gls-a-75) * var(--egg-gls-sheen-a) * var(--egg-gls-k)), transparent) 0%,
+      color-mix(in srgb, var(--egg-gls-dye) var(--egg-gls-a-75), transparent) 46%,
+      color-mix(in srgb, var(--egg-gls-dye) calc(var(--egg-gls-a-75) * 0.94), transparent) 100%
+    );
+}
+html.dark[data-egg-on],
+html[data-theme="dark"][data-egg-on] {
+  --egg-gls-tint: rgb(18 18 20);
+  --egg-gls-e: 0.0279;
+  --egg-gls-sheen-a: 0.093;
+}
+/* 覆盖玻璃就绪时「清空宿主背景」的全局规则 */
+html[data-egg-on][data-egg-material="frost"] [data-glass-host][data-glass-ready] {
+  background: transparent !important;
+  background-image: var(--egg-gls-bg-ct) !important;
+  border-color: transparent !important;
+  box-shadow: var(--egg-gls-ring), var(--egg-gls-shadow) !important;
+  -webkit-backdrop-filter: blur(var(--egg-gls-blur-ct)) contrast(1.14) saturate(142%) brightness(0.99) !important;
+  backdrop-filter: blur(var(--egg-gls-blur-ct)) contrast(1.14) saturate(142%) brightness(0.99) !important;
+}
+html[data-egg-on][data-egg-material="frost"] [data-glass-host][data-glass-ready]:disabled,
+html[data-egg-on][data-egg-material="frost"] [data-glass-host][data-glass-ready][aria-disabled="true"] {
+  opacity: 0.45;
+}
+/* 宿主下拉触发器（音质「推荐」/ 语种「全部」等）：与按钮同款薄雾，含悬停与展开态 */
+html[data-egg-on][data-egg-material="frost"] .echo-select-trigger,
+html[data-egg-on][data-egg-material="frost"] .echo-select-trigger:hover:not(.is-disabled),
+html[data-egg-on][data-egg-material="frost"] .echo-select-trigger[data-state="open"] {
+  background: transparent !important;
+  background-image: var(--egg-gls-bg-ct) !important;
+  border-color: transparent !important;
+  box-shadow: var(--egg-gls-ring), var(--egg-gls-shadow) !important;
+  -webkit-backdrop-filter: blur(var(--egg-gls-blur-ct)) contrast(1.14) saturate(142%) brightness(0.99) !important;
+  backdrop-filter: blur(var(--egg-gls-blur-ct)) contrast(1.14) saturate(142%) brightness(0.99) !important;
+}
+/* 侧栏分区：14.2% / 16px */
+html[data-egg-on][data-egg-material="frost"] aside.sidebar [data-glass-host][data-glass-ready],
+html[data-egg-on][data-egg-material="frost"] .sidebar-shortcuts .shortcut-add-btn[data-glass-host][data-glass-ready] {
+  background-image: var(--egg-gls-bg-sb) !important;
+  -webkit-backdrop-filter: blur(var(--egg-gls-blur-sb)) contrast(1.14) saturate(142%) brightness(0.99) !important;
+  backdrop-filter: blur(var(--egg-gls-blur-sb)) contrast(1.14) saturate(142%) brightness(0.99) !important;
+}
+/* 常用功能标题按钮宽度 <78px 时挂载函数会跳过，直接按 20% 薄雾上材质，不依赖 .egg-gbtn / data-glass-ready */
+html[data-egg-on][data-egg-material="frost"] .sidebar-shortcuts button.shortcut-header-toggle[aria-expanded],
+html[data-egg-on][data-egg-material="frost"] .sidebar-shortcuts .shortcut-header-toggle.egg-gbtn,
+html[data-egg-on][data-egg-material="frost"] .sidebar-shortcuts .shortcut-header-toggle.egg-gbtn[data-glass-ready] {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+  height: 24px !important;
+  padding: 0 9px !important;
+  border-radius: 9999px !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  line-height: 1 !important;
+  color: var(--color-text-secondary, rgb(95, 95, 95)) !important;
+  background: transparent !important;
+  background-image: var(--egg-gls-bg-20) !important;
+  border-color: transparent !important;
+  box-shadow: var(--egg-gls-ring), var(--egg-gls-shadow) !important;
+  -webkit-backdrop-filter: blur(var(--egg-gls-blur-sb)) contrast(1.14) saturate(142%) brightness(0.99) !important;
+  backdrop-filter: blur(var(--egg-gls-blur-sb)) contrast(1.14) saturate(142%) brightness(0.99) !important;
+}
+/* 纯 CSS 主题切换按钮（不走玻璃画布）同步薄雾 */
+html[data-egg-on][data-egg-material="frost"] .egg-theme-toggle,
+html[data-egg-on][data-egg-material="frost"] .egg-theme-toggle:hover {
+  background: transparent !important;
+  background-image: var(--egg-gls-bg-ct) !important;
+  border: 0 !important;
+  box-shadow: var(--egg-gls-ring), var(--egg-gls-shadow) !important;
+  -webkit-backdrop-filter: blur(var(--egg-gls-blur-ct)) contrast(1.14) saturate(142%) brightness(0.99) !important;
+  backdrop-filter: blur(var(--egg-gls-blur-ct)) contrast(1.14) saturate(142%) brightness(0.99) !important;
+}
+/* 播放栏 / 歌词底栏：透出底层彩色胶囊，保留 blur(6px) 与 0.74 / 0.54 层次 */
+html[data-egg-on][data-egg-material="frost"] [data-glass-ready].egg-player-card-glass,
+html[data-egg-on][data-egg-material="frost"] [data-glass-ready].egg-bar-glass {
+  background: transparent !important;
+  background-image: var(--egg-gls-bg-pl) !important;
+  box-shadow: var(--egg-gls-ring), var(--egg-gls-shadow) !important;
+  -webkit-backdrop-filter: blur(6px) contrast(1.14) saturate(142%) brightness(0.99) !important;
+  backdrop-filter: blur(6px) contrast(1.14) saturate(142%) brightness(0.99) !important;
+}
+/* 播放栏按钮组比底层玻璃卡更实 0.2，形成层次区分 */
+html[data-egg-on][data-egg-material="frost"] [data-glass-ready].egg-bar-glass {
+  opacity: calc(var(--egg-player-card-glass-alpha, 0.54) + 0.2) !important;
+}
+html[data-egg-on][data-egg-material="frost"] [data-glass-ready].egg-player-card-glass {
+  opacity: var(--egg-player-card-glass-alpha, 0.54) !important;
+}
+/* 搜索栏：隐藏上游 GlassSearch 的图层水滴按钮（毛玻璃档没有水滴分裂动画） */
+html[data-egg-material="frost"] [data-glass-drop] {
+  display: none !important;
+}
+/* 常用功能「+」与音质/语种下拉：20% 薄雾 */
+html[data-egg-on][data-egg-material="frost"] .sidebar-shortcuts .shortcut-add-btn[data-glass-host][data-glass-ready],
+html[data-egg-on][data-egg-material="frost"] .echo-select-trigger,
+html[data-egg-on][data-egg-material="frost"] .echo-select-trigger:hover:not(.is-disabled),
+html[data-egg-on][data-egg-material="frost"] .echo-select-trigger[data-state="open"] {
+  background-image: var(--egg-gls-bg-20) !important;
+}
+/* 侧栏底栏四枚圆按钮：均匀 20% 薄雾底色 + 噪点 + 板边，关闭 backdrop-filter 采样防半边色差 */
+html[data-egg-on][data-egg-material="frost"] .sidebar-layout-toolbar button[data-glass-host] {
+  background: transparent !important;
+  background-image:
+    linear-gradient(transparent, transparent),
+    none,
+    var(--egg-gls-grain),
+    linear-gradient(color-mix(in srgb, var(--egg-gls-dye) 20%, transparent), color-mix(in srgb, var(--egg-gls-dye) calc(20% * 0.94), transparent)) !important;
+  box-shadow: var(--egg-gls-ring), var(--egg-gls-shadow) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+/* 弹簧反馈：按压回弹 + 悬停微弹；用独立 scale 属性，不碰宿主 transform 原生动画 */
+html[data-egg-on][data-egg-material="frost"] button[data-glass-host][data-glass-ready],
+html[data-egg-on][data-egg-material="frost"] a[data-glass-host][data-glass-ready],
+html[data-egg-on][data-egg-material="frost"] [role="button"][data-glass-host][data-glass-ready] {
+  transition: scale 0.36s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+html[data-egg-on][data-egg-material="frost"] button[data-glass-host][data-glass-ready]:hover,
+html[data-egg-on][data-egg-material="frost"] a[data-glass-host][data-glass-ready]:hover,
+html[data-egg-on][data-egg-material="frost"] [role="button"][data-glass-host][data-glass-ready]:hover {
+  scale: 1.03;
+}
+html[data-egg-on][data-egg-material="frost"] button[data-glass-host][data-glass-ready]:active,
+html[data-egg-on][data-egg-material="frost"] a[data-glass-host][data-glass-ready]:active,
+html[data-egg-on][data-egg-material="frost"] [role="button"][data-glass-host][data-glass-ready]:active {
+  scale: 0.95;
+  transition-duration: 0.16s;
+}
+/* ===== 右上角按钮组单枚弹簧微弹：液态/毛玻璃两档都生效 =====
+ * 右上角走整组连通玻璃（GlassButtonGroup），引擎只放大整条，单枚看不出反馈；
+ * 这里给组内每枚按钮加独立 scale 弹簧 + 极淡局部提亮，底下整条玻璃与布局不动。
+ * 整理态（data-arranging="1"）要求图标全程不动，故排除。 */
+html[data-egg-on] .window-actions .egg-gbg-overlay:not([data-arranging="1"]) .egg-gbg .egg-gbg-item,
+html[data-egg-on] .titlebar-tools .egg-gbg-overlay:not([data-arranging="1"]) .egg-gbg .egg-gbg-item {
+  transition: scale 0.36s cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+html[data-egg-on] .window-actions .egg-gbg-overlay:not([data-arranging="1"]) .egg-gbg .egg-gbg-item::before,
+html[data-egg-on] .titlebar-tools .egg-gbg-overlay:not([data-arranging="1"]) .egg-gbg .egg-gbg-item::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.05);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.24s ease;
+}
+html[data-egg-on] .window-actions .egg-gbg-overlay:not([data-arranging="1"]) .egg-gbg .egg-gbg-item:hover:not(:disabled):not([aria-disabled="true"]),
+html[data-egg-on] .titlebar-tools .egg-gbg-overlay:not([data-arranging="1"]) .egg-gbg .egg-gbg-item:hover:not(:disabled):not([aria-disabled="true"]) {
+  scale: 1.04;
+}
+html[data-egg-on] .window-actions .egg-gbg-overlay:not([data-arranging="1"]) .egg-gbg .egg-gbg-item:hover:not(:disabled):not([aria-disabled="true"])::before,
+html[data-egg-on] .titlebar-tools .egg-gbg-overlay:not([data-arranging="1"]) .egg-gbg .egg-gbg-item:hover:not(:disabled):not([aria-disabled="true"])::before {
+  opacity: 1;
+}
+html[data-egg-on] .window-actions .egg-gbg-overlay:not([data-arranging="1"]) .egg-gbg .egg-gbg-item:active:not(:disabled):not([aria-disabled="true"]),
+html[data-egg-on] .titlebar-tools .egg-gbg-overlay:not([data-arranging="1"]) .egg-gbg .egg-gbg-item:active:not(:disabled):not([aria-disabled="true"]) {
+  scale: 0.96;
+  transition-duration: 0.16s;
+}
+/* 撤掉玻璃组件自带动画与残留透镜，不动宿主原生动画 */
+html[data-egg-material="frost"] [data-glass-marquee],
+html[data-egg-material="frost"] [data-glass-in],
+html[data-egg-material="frost"] [data-glass-letter],
+html[data-egg-material="frost"] [data-glass-draw],
+html[data-egg-material="frost"] [data-glass-spin],
+html[data-egg-material="frost"] [data-glass-hold],
+html[data-egg-material="frost"] [data-egg-lens-slide],
+html[data-egg-material="frost"] .egg-gbg-lens {
+  animation: none !important;
+  transition: none !important;
+}
+/* 开关轨同步薄雾工艺，恢复被液态开关隐藏的原生滑块 */
+html[data-egg-on][data-egg-material="frost"] button.switch-root.egg-gswitch[data-glass-ready] {
+  background: transparent !important;
+  background-image: var(--egg-gls-bg-ct) !important;
+  box-shadow: var(--egg-gls-ring), var(--egg-gls-shadow) !important;
+  -webkit-backdrop-filter: blur(var(--egg-gls-blur-ct)) contrast(1.14) saturate(142%) brightness(0.99) !important;
+  backdrop-filter: blur(var(--egg-gls-blur-ct)) contrast(1.14) saturate(142%) brightness(0.99) !important;
+}
+html[data-egg-on][data-egg-material="frost"] button.switch-root.egg-gswitch > .switch-thumb {
+  opacity: 1 !important;
+}
+/* 内容区灰底元素统一 14.2% 薄雾：先清灰底/边框/投影，再叠四层合成与板边
+ * 覆盖 .soft-neutral-action（--control-muted-bg）、.custom-selector、未选中字母项、.card-container（--content-panel-bg） */
+html[data-egg-on][data-egg-material="frost"] .page-scroll-container .soft-neutral-action,
+html[data-egg-on][data-egg-material="frost"] .page-scroll-container .soft-neutral-action:enabled:hover,
+html[data-egg-on][data-egg-material="frost"] .page-scroll-container .soft-neutral-action:enabled:active,
+html[data-egg-on][data-egg-material="frost"] .page-scroll-container .soft-neutral-action:has(>.soft-selection-trigger:enabled:hover),
+html[data-egg-on][data-egg-material="frost"] .page-scroll-container .custom-selector,
+html[data-egg-on][data-egg-material="frost"] .page-scroll-container .custom-selector:hover,
+html[data-egg-on][data-egg-material="frost"] .page-scroll-container .custom-selector:active,
+html[data-egg-on][data-egg-material="frost"] .page-scroll-container .artist-letter-item[aria-pressed="false"],
+html[data-egg-on][data-egg-material="frost"] .page-scroll-container .card-container {
+  background: transparent !important;
+  background-image: var(--egg-gls-bg-ct) !important;
+  border-color: transparent !important;
+  box-shadow: var(--egg-gls-ring), var(--egg-gls-shadow) !important;
+  -webkit-backdrop-filter: blur(var(--egg-gls-blur-ct)) contrast(1.14) saturate(142%) brightness(0.99) !important;
+  backdrop-filter: blur(var(--egg-gls-blur-ct)) contrast(1.14) saturate(142%) brightness(0.99) !important;
+}
+/* 免费听页「播放」主色按钮（.soft-accent-action，--control-active-bg 淡蓝底）：14.2% 薄雾，保留主色文字 */
+html[data-egg-on][data-egg-material="frost"] .page-scroll-container .free-listen-btn.soft-accent-action,
+html[data-egg-on][data-egg-material="frost"] .page-scroll-container .free-listen-btn.soft-accent-action:enabled:hover,
+html[data-egg-on][data-egg-material="frost"] .page-scroll-container .free-listen-btn.soft-accent-action:enabled:active {
+  background: transparent !important;
+  background-image: var(--egg-gls-bg-ct) !important;
+  border-color: transparent !important;
+  box-shadow: var(--egg-gls-ring), var(--egg-gls-shadow) !important;
+  -webkit-backdrop-filter: blur(var(--egg-gls-blur-ct)) contrast(1.14) saturate(142%) brightness(0.99) !important;
+  backdrop-filter: blur(var(--egg-gls-blur-ct)) contrast(1.14) saturate(142%) brightness(0.99) !important;
+}
+/* 分类歌单页「场景 - 学习」下拉：20% 薄雾 */
+html[data-egg-on][data-egg-material="frost"] .playlist-categories-container .custom-selector,
+html[data-egg-on][data-egg-material="frost"] .playlist-categories-container .custom-selector:hover,
+html[data-egg-on][data-egg-material="frost"] .playlist-categories-container .custom-selector:active {
+  background-image: var(--egg-gls-bg-20) !important;
+}
+/* 私人 FM「当前播放」整块大卡（.fm-panel，--content-panel-bg）：22% 薄雾 */
+html[data-egg-on][data-egg-material="frost"] .fm-panel {
+  background: transparent !important;
+  background-image: var(--egg-gls-bg-22) !important;
+  border-color: transparent !important;
+  box-shadow: var(--egg-gls-ring), var(--egg-gls-shadow) !important;
+  -webkit-backdrop-filter: blur(var(--egg-gls-blur-ct)) contrast(1.14) saturate(142%) brightness(0.99) !important;
+  backdrop-filter: blur(var(--egg-gls-blur-ct)) contrast(1.14) saturate(142%) brightness(0.99) !important;
+}
+
+/* ===== v3.5.0 液态玻璃开关（上游 liquid-glass Switch，MIT bilalgursen/liquid-glass）
+ * 宿主 button.switch-root 仍是真实控件（Vue 事件 / 键盘 / aria 不变），这里只隐藏它自带的
+ * 轨道和滑块，把 WebGL 玻璃画在按钮内的 canvas 上；颜色由 JS 读取宿主当前主题变量。 */
+html[data-egg-on] button.switch-root.egg-gswitch {
+  position: relative;
+  overflow: visible !important;
+  padding: 0 !important;
+  border-width: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  transition: none !important;
+  touch-action: none;
+  cursor: pointer;
+  vertical-align: middle;
+  -webkit-tap-highlight-color: transparent;
+}
+html[data-egg-on] button.switch-root.egg-gswitch[data-disabled] {
+  cursor: not-allowed;
+}
+html[data-egg-on] button.switch-root.egg-gswitch > .switch-thumb {
+  opacity: 0 !important;
+  transition: none !important;
+  pointer-events: none;
+}
+html[data-egg-on] button.switch-root.egg-gswitch > canvas.egg-gswitch-canvas {
+  position: absolute;
+  z-index: 1;
+  display: block;
+  pointer-events: none;
+}
+html[data-egg-on] button.switch-root.egg-gswitch:focus-visible {
+  outline: 2px solid var(--color-primary, #00cc65);
+  outline-offset: 2px;
+}
+
+/* ===== v3.6.0 液态玻璃搜索框（上游 GlassSearch，MIT bilalgursen/liquid-glass）
+ * 顶部 .tb-search 容器里隐藏原生输入条，挂载 GlassSearch 组件。
+ * v3.6.1：字段缩为紧凑尺寸（高 28px）；v3.6.2：字段拉长填满导航栏剩余空间，
+ * 与左侧导航按钮、右侧动作按钮都保持 8px 等距；展开结果时加宽到至少 332px。 */
+html[data-egg-on] .titlebar-nav {
+  flex-basis: clamp(350px, 28vw, 520px);
+  z-index: 30;
+}
+html[data-egg-on] .tb-search {
+  flex: 1 1 auto;
+  width: auto;
+  max-width: none;
+  height: 46px;
+  position: relative;
+  overflow: visible;
+  /* 左侧 nav gap 4px + margin 4px = 8px；右侧 margin 8px → 两边等距 */
+  margin: 0 8px 0 4px;
+}
+html[data-egg-on] .tb-search > .tb-search-input-wrap[data-egg-hidden] {
+  display: none !important;
+}
+html[data-egg-on] .tb-search > .egg-gsearch-slot {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 100%;
+  transform: translateY(-50%);
+  z-index: 30;
+  transition: width 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+html[data-egg-on] .tb-search:has(.egg-gsearch-slot [data-glass-host][data-state="open"]) > .egg-gsearch-slot {
+  width: max(332px, 100%);
+}
+/* v4.21.6：顶部搜索框底色透明度 0.2，上下各加 3px（28→34px），圆角同步 17px。
+ * 不依赖 Tailwind 任意值类（预编译 search.css 不含新类）；展开高度由引擎 inline 样式覆盖。 */
+html[data-egg-on] .tb-search .egg-gsearch-field { height: 34px; }
+html[data-egg-on] .tb-search .egg-gsearch-field > [data-glass-host] {
+  height: 34px;
+  border-radius: 17px;
+  background-color: rgba(255, 255, 255, 0.20);
+}
+html.dark[data-egg-on] .tb-search .egg-gsearch-field > [data-glass-host],
+html[data-theme="dark"][data-egg-on] .tb-search .egg-gsearch-field > [data-glass-host] {
+  background-color: rgba(23, 23, 23, 0.20);
+}
+html[data-egg-on] .tb-search .egg-gsearch-field > [data-glass-host] > div[class*="overflow-hidden"] { height: 34px; }
+/* v4.34.0：只锁第一行的输入区高 34px。旧写法 `> div` 把下面的结果容器也锁成 34px，
+ * 引擎的 bodyHeight 实测永远是 34 → 面板只长出 68px、只露一行分类胶囊，结果被 overflow 裁掉。 */
+html[data-egg-on] .tb-search .egg-gsearch-field > [data-glass-host] > div[class*="overflow-hidden"] > div:first-child { height: 34px; }
+
+/* ===== v3.7.0 液态玻璃选择器（上游 GlassSelect + GlassPopup，MIT bilalgursen/liquid-glass）
+ * 播放栏的选择类控件（播放模式 / 音质 / 倍速）隐藏原生按钮，换成玻璃胶囊触发器，
+ * 点击后列表从按钮里果冻状长出。 */
+html[data-egg-on] button[data-egg-hidden] {
+  display: none !important;
+}
+html[data-egg-on] .egg-gselect-slot {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+}
+html[data-egg-on] .egg-gselect {
+  width: auto !important;
+  flex-direction: row !important;
+  gap: 0 !important;
+}
+html[data-egg-on] .egg-gselect > label {
+  display: none !important;
+}
+html[data-egg-on] .egg-gselect [data-glass-host] {
+  height: 34px !important;
+  width: auto !important;
+  padding: 0 10px 0 12px !important;
+  font-size: 12.5px !important;
+  line-height: 1 !important;
+  gap: 6px;
+  white-space: nowrap;
+}
+html[data-egg-on] .egg-gselect [data-glass-host] > svg {
+  width: 14px !important;
+  height: 14px !important;
+}
+html[data-egg-on] .egg-gselect-opt {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+html[data-egg-on] .egg-gselect-opt > svg {
+  width: 15px;
+  height: 15px;
+  flex: 0 0 auto;
+}
+html[data-egg-on] .egg-gselect-tag {
+  font-size: 10px;
+  opacity: 0.55;
+  letter-spacing: 0.02em;
+}
+
+
+/* ===== v3.9.0 液态玻璃按钮（上游 GlassButton / GlassLayer，MIT bilalgursen/liquid-glass）
+ * 侧栏按钮（快捷入口/我喜欢/云盘/历史/歌单/底部工具）与标题栏导航按钮套上清透液态玻璃：
+ * 宿主按钮仍是真实控件，玻璃层 canvas 挂在按钮内部（z-index:-1），跟随按钮自身圆角。 */
+/* 给宿主按钮一个玻璃表面的基色（上游 GlassButton 的清透兜底色）：玻璃层据此取色，
+ * data-glass-ready 后由 GlassLayer 的全局规则把宿主背景置透明、改由 WebGL 绘制。 */
+html[data-egg-on] .egg-gbtn {
+  border-radius: 9999px !important;
+}
+/* v4.35.5：按钮圆角不参与宿主 transition。收起态 .sidebar-rail-item 自带 transition: .18s，
+ * 折叠重建后 egg-gbtn 的 9999px 会从宿主 6px 过渡过去；玻璃引擎在过渡中读到的圆角是 6px，
+ * 就按方角画一帧（肉眼「短暂变方」）。这里只禁掉 border-radius 的过渡，其余过渡照旧。 */
+html[data-egg-on] .egg-gbtn {
+  transition-property: background-color, border-color, color, opacity, box-shadow, transform !important;
+}
+/* 去掉宿主原生的灰色托底（快捷入口卡片/当前选中底色），让清透玻璃直接透出壁纸 */
+html[data-egg-on] .egg-gbtn[data-glass-host],
+html[data-egg-on] .egg-gbtn[data-glass-ready] {
+  background-color: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+/* ===== v4.3.1 常用功能：重做成随折叠动画一起生长的液态玻璃手风琴
+ * 之前给 header/add/remove 单独挂 GlassLayer、并把 .shortcut-card 背景/阴影压成静态值，
+ * 把宿主 max-height + opacity 的展开动画糊成了白药丸。这里改为整块容器玻璃，
+ * 卡片只保留轻玻璃描边与原生 transition，展开时和容器一起长出来。 */
+html[data-egg-on] .sidebar-shortcuts .shortcut-list {
+  border-radius: 18px !important;
+  background-image: linear-gradient(180deg, rgba(255,255,255,0.50), rgba(255,255,255,0.24)) !important;
+  -webkit-backdrop-filter: blur(14px) saturate(170%) brightness(1.03) !important;
+  backdrop-filter: blur(14px) saturate(170%) brightness(1.03) !important;
+  box-shadow:
+    inset 0 0 0 1px rgba(255,255,255,0.55),
+    inset 0 1px 0 rgba(255,255,255,0.85),
+    0 6px 18px rgba(15,23,42,0.08) !important;
+  transition: max-height 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.2s ease, box-shadow 0.2s ease !important;
+}
+html[data-egg-on] .sidebar-shortcuts .shortcut-card {
+  background-color: rgba(255,255,255,0.34) !important;
+  border-color: rgba(255,255,255,0.55) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,0.80),
+    0 2px 8px rgba(15,23,42,0.06) !important;
+  transition: background-color 0.18s cubic-bezier(0.2, 0, 0, 1), box-shadow 0.18s ease, transform 0.18s ease !important;
+}
+html[data-egg-on] .sidebar-shortcuts .shortcut-remove {
+  background-image: linear-gradient(180deg, rgba(255,255,255,0.55), rgba(255,255,255,0.28)) !important;
+  border-color: rgba(255,255,255,0.72) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,0.90),
+    0 2px 8px rgba(15,23,42,0.08) !important;
+  -webkit-backdrop-filter: blur(10px) saturate(170%);
+  backdrop-filter: blur(10px) saturate(170%);
+}
+
+
+/* ===== v4.4.9 液态玻璃分类标签：外观全部来自上游 GlassTabs 自带类（bg-black/[0.05] p-1 /
+ * rounded-full 或 rounded-[20px]、bg-white 选中胶囊），这里只保留槽位定位与主区等宽分布。 */
+html[data-egg-on] .egg-gtabs-slot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: 40px;
+}
+/* v4.21.6：主区分类标签槽位须高于列表页粘性工具栏（工具栏 isolation:isolate 自带的
+ * 整宽遮罩会盖住零层级标签，导致新歌速递等页分类标签不可见） */
+html[data-egg-on] .custom-tab-root > .egg-gtabs-slot {
+  position: relative;
+  z-index: 2;
+}
+html[data-egg-on] .egg-gtabs-slot > .egg-gtabs {
+  width: 100%;
+}
+html[data-egg-on] .egg-gtabs-slot:not(.egg-st-slot):not(.egg-seg-slot) .egg-gtabs > button,
+html[data-egg-on] .egg-gtabs-slot:not(.egg-st-slot):not(.egg-seg-slot) .egg-gtabs > [role="radio"] {
+  flex: 1 1 0;
+  padding-left: 0;
+  padding-right: 0;
+}
+
+/* ===== v3.10.0 液态玻璃分组工具条（上游 GlassButtonGroup，MIT bilalgursen/liquid-glass）
+ * 标题栏窗口控制、播放栏左/中/右工具条合成一个共享玻璃体：悬停整条膨胀、按下点亮。
+ * 宿主按钮保持原布局与锚点（visibility:hidden 占位），上层覆盖层转发点击。 */
+html[data-egg-on] .egg-gbg-holder {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 7;
+}
+html[data-egg-on] .egg-gbg-overlay {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+  -webkit-app-region: no-drag;
+  app-region: no-drag;
+}
+html[data-egg-on] .egg-gbg .egg-gbg-item {
+  position: relative;
+  height: var(--egg-gbg-item, 36px) !important;
+  min-width: var(--egg-gbg-item, 36px) !important;
+  padding-left: 3px !important;
+  padding-right: 3px !important;
+  gap: 3px !important;
+  font-size: 10px !important;
+  line-height: 1 !important;
+  font-weight: 600;
+}
+html[data-egg-on] .egg-gbg .egg-gbg-face {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  width: 100%;
+  height: 100%;
+}
+html[data-egg-on] .egg-gbg .egg-gbg-item svg {
+  width: var(--egg-gbg-icon, 18px) !important;
+  height: var(--egg-gbg-icon, 18px) !important;
+}
+html[data-egg-on] .egg-gbg .playerbar-action-badge {
+  transform: scale(0.82);
+  transform-origin: bottom right;
+}
+
+/* ===== v4.27.0 歌单页「搜索歌曲」：上游 GlassButton（GlassLayer，tint 0.2） =====
+ * 原 v3.10.0 用 CSS 渐变 + backdrop-filter 手糊胶囊；现在 app.js 的 syncSongSearch 把 GlassLayer
+ * 挂到输入框外层 div.relative（宿主加 .egg-gbtn.egg-song-search，tint 0.2；input 装不下 canvas）。
+ * 宿主只留胶囊圆角与清空自身底，input 全透明（文字/占位符/光标保留），折射、边缘高光、
+ * 悬停膨胀与按压光全部由上游 GlassLayer 绘制。 */
+html[data-egg-on] .egg-song-search {
+  /* 让 canvas 的 z-index:-1 留在宿主自己的层叠上下文内（宿主体之上、输入文字/图标之下） */
+  isolation: isolate;
+  border-radius: 9999px !important;
+}
+html[data-egg-on] .egg-song-search > canvas[aria-hidden] {
+  pointer-events: none !important;
+}
+html[data-egg-on] .egg-song-search > .song-search-input {
+  /* 宿主 .song-search-input 是 background-color: var(--field-bg) !important 且位于级联层里，
+   * 分层 !important 压过普通 !important；直接改它读的变量，原生底色才真的变透明。 */
+  --field-bg: transparent !important;
+  background: transparent !important;
+  background-color: transparent !important;
+  background-image: none !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  border-radius: 9999px !important;
+  padding-left: 32px !important;
+  padding-right: 32px !important;
+}
+
+/* ===== v4.16.0 还原上游 GlassButton 真实玻璃效果 =====
+ * 回看上游源码：GlassButton / entry-button 是直接把 GlassLayer（material=clear, tint=0, pull）
+ * 通过 portal 挂进宿主按钮内部，canvas 由引擎按宿主尺寸 + 悬停膨胀留边（例：36px 按钮 → 52×79
+ * 画布、left/top 偏移 -8/-10）定位，绘制折射、边缘高光、fresnel 与投影；宿主拿到
+ * data-glass-ready 后上游全局规则会把宿主自己的 background/border/box-shadow/backdrop-filter
+ * 全部清掉。v3.12.3 为了躲开「快照采不到壁纸导致灰底矩形」，把 canvas 透明度压成 0 并改用
+ * 自造 CSS 描边/背景，结果 GlassButton 的玻璃效果被完全架空（只剩白色圆框）。
+ * 这里删除那套 CSS 假玻璃，让 canvas 按引擎写入的 inline 尺寸/偏移原样显示；宿主只保留
+ * 圆角 9999px 让上游按胶囊取形，玻璃的折射/高光/悬停膨胀/按压缩放全部由上游 GlassLayer 完成。 */
+html[data-egg-on] .egg-gbtn > canvas[aria-hidden] {
+  pointer-events: none !important;
+}
+/* 上游 GlassButton 在深色玻璃上按 data-glass-tone="dark" 把文字/图标转白
+ * （data-[glass-tone=dark]:text-white），宿主按钮没有这条 Tailwind 类，这里补齐。 */
+html[data-egg-on] .egg-gbtn[data-glass-tone="dark"],
+html[data-egg-on] .egg-gbtn[data-glass-tone="dark"] svg,
+html[data-egg-on] .egg-gbg[data-glass-tone="dark"],
+html[data-egg-on] .egg-gbg[data-glass-tone="dark"] .egg-gbg-item,
+html[data-egg-on] .egg-gbg[data-glass-tone="dark"] .egg-gbg-face {
+  color: #fff !important;
+}
+/* v4.17.1：歌词页（全屏深色壁纸）里原生控件文字是白色、图标靠 currentColor，但上游玻璃组按采样
+ * 结果拿到 data-glass-tone="light" 会回落成 neutral-900 深色图标，深底上几乎不可见。歌词页内
+ * 统一把玻璃组图标/文字转白；左组已收藏的红心保留原色。 */
+html[data-egg-on] .lyric-page .egg-gbg,
+html[data-egg-on] .lyric-page .egg-gbg .egg-gbg-item,
+html[data-egg-on] .lyric-page .egg-gbg .egg-gbg-face {
+  color: #fff !important;
+}
+html[data-egg-on] .lyric-page .lyric-bar .bar-song-actions .egg-gbg-item[aria-label="取消收藏"] {
+  color: rgb(239, 68, 68) !important;
+}
+
+
+/* ===== v4.4.9 去掉自造 GlassTabs 皮肤：轨道/选中胶囊/文字色一律用上游类，不再覆盖
+ * 背景、backdrop-filter、圆角与阴影（那层 backdrop-filter 叠在 GlassLens canvas 下，重绘时会掉黑块）。
+ * 宿主暗色若只用 html[data-theme="dark"]（不带 .dark 类），补一份与上游 dark: 变体等价的配色。 */
+html[data-theme="dark"][data-egg-on] .egg-gtabs {
+  background-color: rgba(255, 255, 255, 0.08);
+}
+html[data-theme="dark"][data-egg-on] .egg-gtabs > [role="radio"] {
+  color: rgb(163, 163, 163);
+}
+html[data-theme="dark"][data-egg-on] .egg-gtabs > [role="radio"][aria-checked="true"] {
+  color: #fff;
+}
+html[data-theme="dark"][data-egg-on] .egg-gtabs [data-glass-highlight] {
+  background-color: rgb(64, 64, 64);
+}
+
+
+/* ===== v3.12.1 玻璃按钮组长按整理态：清透托底 + 独立圆形玻璃透镜滑动（图标全程冻结）
+ * 长按组内按钮约 0.46s：整组玻璃下方浮出一层清透磨砂托底，同时被按住的按钮上方弹出一枚
+ * 独立的圆形玻璃透镜（与分类标签「风格/语种/心情/场景」同款清透折射质感，透明度一致）。
+ * 拖动时只有透镜跟随指针在图标上方滑过（首尾夹紧），所有图标包括被按住的那一枚都原地不动；
+ * 松手才按落点结算顺序：图标 FLIP 滑到新位，透镜滑到落点并融掉，顺序自动保存。 */
+html[data-egg-on] .egg-gbg-overlay {
+  isolation: isolate;
+}
+html[data-egg-on] .egg-gbg-tray {
+  position: absolute;
+  inset: -7px;
+  border-radius: 9999px;
+  pointer-events: none;
+  z-index: 0;
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.44), rgba(255, 255, 255, 0.24));
+  -webkit-backdrop-filter: blur(18px) saturate(175%) brightness(1.03);
+  backdrop-filter: blur(18px) saturate(175%) brightness(1.03);
+  box-shadow:
+    0 10px 26px rgba(15, 23, 42, 0.14),
+    0 2px 6px rgba(15, 23, 42, 0.07),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.62),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.86),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.30);
+  /* 托底在透镜位置让出一个透光孔（变量由脚本按透镜中心实时写入，托盘 inset -7px 故 +7px）：
+   * 透镜下方直接透出真实壁纸/玻璃，而不是被托底的白雾盖住，观感与分类标签的透明透镜一致。 */
+  -webkit-mask-image: radial-gradient(circle at calc(var(--egg-lens-x, -999px) + 7px) calc(var(--egg-lens-y, -999px) + 7px), transparent 0, transparent calc(var(--egg-lens-r, 26px) * 0.68), rgba(0, 0, 0, 0.35) var(--egg-lens-r, 26px), #000 calc(var(--egg-lens-r, 26px) + 14px));
+  mask-image: radial-gradient(circle at calc(var(--egg-lens-x, -999px) + 7px) calc(var(--egg-lens-y, -999px) + 7px), transparent 0, transparent calc(var(--egg-lens-r, 26px) * 0.68), rgba(0, 0, 0, 0.35) var(--egg-lens-r, 26px), #000 calc(var(--egg-lens-r, 26px) + 14px));
+  opacity: 0;
+  transform: scale(0.9);
+  transition: opacity 0.26s ease, transform 0.42s cubic-bezier(0.34, 1.42, 0.64, 1);
+  will-change: transform, opacity;
+}
+html[data-egg-on] .egg-gbg-overlay[data-arranging="1"] .egg-gbg-tray {
+  opacity: 1;
+  transform: scale(1);
+}
+html.dark[data-egg-on] .egg-gbg-tray,
+html[data-theme="dark"][data-egg-on] .egg-gbg-tray {
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0.20));
+}
+html[data-egg-on] .egg-gbg-overlay .egg-gbg {
+  position: relative;
+  z-index: 1;
+}
+html[data-egg-on] .egg-gbg-overlay .egg-gbg-item.egg-gbg-pressing {
+  /* 长按预按压：只做轻微变暗，不缩放 —— 图标一旦缩放就会「动」，整理态要求图标全程不动。 */
+  filter: brightness(0.92);
+  transition: filter 0.24s ease;
+}
+html[data-egg-on] .egg-gbg-overlay[data-arranging="1"] .egg-gbg-item {
+  touch-action: none;
+}
+/* 整理态冻结整组尺寸：上游玻璃在悬停/按下时会把宿主 scale 弹簧放大（1.04~1.08），
+ * 图标被推着偏移、宽度也变。进入整理态那一刻脚本把当前 scale/translate 写进变量，
+ * 这里用 !important 盖过引擎每帧写的 inline 值 —— 整组就停在进入时的尺寸，图标不跳不抖，
+ * 长按与拖动全程钉在原位，只有透镜移动；退出整理态移除类即恢复引擎控制。 */
+html[data-egg-on] .egg-gbg-overlay[data-arranging="1"] .egg-gbg.egg-gbg-frozen {
+  scale: var(--egg-gbg-freeze-scale, 1) !important;
+  translate: var(--egg-gbg-freeze-translate, none) !important;
+}
+/* 独立圆形玻璃透镜：几乎全透明（仅极薄白雾 + 无模糊的饱和/提亮 backdrop），
+ * 图标穿过透镜仍清晰；边缘靠多层内高光与外投影勾出玻璃泡的轮廓。 */
+html[data-egg-on] .egg-gbg-lens {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: calc(var(--egg-gbg-item, 36px) * 1.46);
+  height: calc(var(--egg-gbg-item, 36px) * 1.46);
+  margin-left: calc(var(--egg-gbg-item, 36px) * -0.73);
+  margin-top: calc(var(--egg-gbg-item, 36px) * -0.73);
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 3;
+  opacity: 0;
+  background-image: radial-gradient(circle at 50% 14%, rgba(255, 255, 255, 0.18) 0%, rgba(255, 255, 255, 0.05) 36%, rgba(255, 255, 255, 0) 60%, rgba(255, 255, 255, 0.10) 100%);
+  -webkit-backdrop-filter: saturate(185%) brightness(1.06) contrast(1.04);
+  backdrop-filter: saturate(185%) brightness(1.06) contrast(1.04);
+  box-shadow:
+    inset 0 0 0 1.5px rgba(255, 255, 255, 0.60),
+    inset 0 2px 3px rgba(255, 255, 255, 0.70),
+    inset 0 -4px 8px rgba(255, 255, 255, 0.28),
+    inset 2px 0 6px rgba(255, 255, 255, 0.16),
+    inset -2px 0 6px rgba(255, 255, 255, 0.16),
+    inset 0 -14px 22px rgba(148, 163, 184, 0.10),
+    0 10px 22px rgba(15, 23, 42, 0.18),
+    0 2px 6px rgba(15, 23, 42, 0.10);
+  will-change: transform, opacity;
+}
+html[data-egg-on] .egg-gbg-overlay[data-arranging="1"] .egg-gbg-lens {
+  opacity: 1;
+  animation: egg-gbg-lens-in 0.44s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+html[data-egg-on] .egg-gbg-lens {
+  display: none !important;
+}
+html.dark[data-egg-on] .egg-gbg-lens,
+html[data-theme="dark"][data-egg-on] .egg-gbg-lens {
+  background-image: radial-gradient(circle at 50% 14%, rgba(255, 255, 255, 0.14) 0%, rgba(255, 255, 255, 0.04) 36%, rgba(255, 255, 255, 0) 60%, rgba(255, 255, 255, 0.08) 100%);
+  box-shadow:
+    inset 0 0 0 1.5px rgba(255, 255, 255, 0.46),
+    inset 0 2px 3px rgba(255, 255, 255, 0.54),
+    inset 0 -4px 8px rgba(255, 255, 255, 0.20),
+    inset 2px 0 6px rgba(255, 255, 255, 0.12),
+    inset -2px 0 6px rgba(255, 255, 255, 0.12),
+    inset 0 -14px 22px rgba(0, 0, 0, 0.10),
+    0 10px 22px rgba(0, 0, 0, 0.30),
+    0 2px 6px rgba(0, 0, 0, 0.18);
+}
+@keyframes egg-gbg-lens-in {
+  0% { scale: 0.45; opacity: 0; }
+  60% { scale: 1.07; opacity: 1; }
+  100% { scale: 1; opacity: 1; }
+}
+
+
+/* ===== v3.12.2 清除宿主黑色托底，统一换成清透白色玻璃
+ * 宿主大量用 `color-mix(in srgb, var(--color-text-main) 3~5%, transparent)` 画「托底」，
+ * 在壁纸皮肤下这些低透明度黑会叠成一片灰黑底（风格推荐面板、歌曲卡、每日推荐/排行榜卡片、
+ * 私人 FM、侧栏账号卡、播放队列行…），把壁纸压暗也显得脏。
+ * 这里按元素把这类托底换成极薄白纱（0.16，悬停 0.32），文字仍清晰、壁纸透出来，
+ * 与插件其它玻璃元素（胶囊按钮、分类标签、托底透镜）同一观感。 */
+html[data-egg-on] .style-recommend-panel,
+html[data-egg-on] .song-card,
+html[data-egg-on] .home-feature-card,
+html[data-egg-on] .recommendation-panel,
+html[data-egg-on] .user-info-card,
+html[data-egg-on] .ranking-card,
+html[data-egg-on] .search-hot-card,
+html[data-egg-on] .queue-row,
+html[data-egg-on] .comment-item,
+html[data-egg-on] .comment-chip,
+html[data-egg-on] .comment-sub-list,
+html[data-egg-on] .detail-section,
+html[data-egg-on] .rec-match-item,
+html[data-egg-on] .rec-circle-ghost,
+html[data-egg-on] .history-chip,
+html[data-egg-on] .playlist-collection-section,
+html[data-egg-on] .sidebar-rail-tabs,
+html[data-egg-on] .sidebar-rail-empty,
+html[data-egg-on] .sidebar-layout-item-row,
+html[data-egg-on] .sidebar-layout-item-handle,
+html[data-egg-on] .sidebar-layout-section-handle,
+html[data-egg-on] .listen-song-order-item,
+html[data-egg-on] .ranking-filter-row,
+html[data-egg-on] .ranking-filter-empty,
+html[data-egg-on] .virtual-grid-skeleton-compact,
+html[data-egg-on] .error-meta-card,
+html[data-egg-on] .import-step-sep,
+html[data-egg-on] .candidate-tags .roman,
+html[data-egg-on] .candidate-tags .translation,
+html[data-egg-on] .candidate-tags .unscrollable,
+html[data-egg-on] .candidate-tags .yrc {
+  background-color: rgba(255, 255, 255, 0.16) !important;
+}
+html[data-egg-on] .song-card:hover,
+html[data-egg-on] .queue-row:hover,
+html[data-egg-on] .comment-chip:hover,
+html[data-egg-on] .rec-match-item:hover,
+html[data-egg-on] .rec-circle-ghost:hover,
+html[data-egg-on] .history-chip:hover,
+html[data-egg-on] .sidebar-rail-item:hover,
+html[data-egg-on] .sidebar-layout-item-row:hover,
+html[data-egg-on] .ranking-card-toggle:hover,
+html[data-egg-on] .mv-tag-btn:hover {
+  background-color: rgba(255, 255, 255, 0.32) !important;
+}
+/* 分类标签轨道自带玻璃（GlassTabs），外层宿主托底直接透明，别叠一层白 */
+html[data-egg-on] .custom-tab-root,
+html[data-egg-on] .playlist-card-grid {
+  background-color: transparent !important;
+}
+/* 深色主题：白纱更薄，避免把深色页面提亮成灰 */
+html.dark[data-egg-on] .style-recommend-panel,
+html.dark[data-egg-on] .song-card,
+html.dark[data-egg-on] .home-feature-card,
+html.dark[data-egg-on] .recommendation-panel,
+html.dark[data-egg-on] .user-info-card,
+html.dark[data-egg-on] .ranking-card,
+html.dark[data-egg-on] .search-hot-card,
+html.dark[data-egg-on] .queue-row,
+html.dark[data-egg-on] .comment-item,
+html.dark[data-egg-on] .detail-section,
+html.dark[data-egg-on] .rec-match-item,
+html.dark[data-egg-on] .playlist-collection-section,
+html.dark[data-egg-on] .sidebar-rail-tabs,
+html.dark[data-egg-on] .sidebar-layout-item-row,
+html[data-theme="dark"][data-egg-on] .style-recommend-panel,
+html[data-theme="dark"][data-egg-on] .song-card,
+html[data-theme="dark"][data-egg-on] .home-feature-card,
+html[data-theme="dark"][data-egg-on] .recommendation-panel,
+html[data-theme="dark"][data-egg-on] .user-info-card,
+html[data-theme="dark"][data-egg-on] .ranking-card,
+html[data-theme="dark"][data-egg-on] .search-hot-card,
+html[data-theme="dark"][data-egg-on] .queue-row,
+html[data-theme="dark"][data-egg-on] .comment-item,
+html[data-theme="dark"][data-egg-on] .detail-section,
+html[data-theme="dark"][data-egg-on] .rec-match-item,
+html[data-theme="dark"][data-egg-on] .playlist-collection-section,
+html[data-theme="dark"][data-egg-on] .sidebar-rail-tabs,
+html[data-theme="dark"][data-egg-on] .sidebar-layout-item-row {
+  background-color: rgba(255, 255, 255, 0.10) !important;
+}
+
+/* ===================================================================
+   玻璃滑条 v4.1 —— 精调 DOM 玻璃（实测配方）
+   细灰轨道 + 主题色填充 + 磨砂玻璃胶囊（渐变+白边高光+双层阴影，透出填充）。
+   定位走 transform（GPU），滚动流畅。横向套播放进度、竖向套页面滚动条。
+   =================================================================== */
+
+/* 横向进度条：原生轨道/填充/拇指透明化，保留几何与 seek 事件 */
+html[data-egg-on] .echo-slider-progress.egg-gslider { position: relative; }
+html[data-egg-on] .echo-slider-progress.egg-gslider .echo-slider-track,
+html[data-egg-on] .echo-slider-progress.egg-gslider .echo-slider-range {
+  background-color: transparent !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+html[data-egg-on] .echo-slider-progress.egg-gslider .echo-slider-thumb {
+  background-color: transparent !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  border-color: transparent !important;
+}
+
+/* 竖向滚动容器：相对定位（抵消滚动用 JS 改 top） */
+html[data-egg-on] .scrollbar-wrap.egg-gslider[data-egg-gslider="vertical"] { position: relative; }
+
+/* 覆盖层：浮在 sticky 层(150)与内容之上 */
+html[data-egg-on] .egg-gslider { isolation: isolate; }
+html[data-egg-on] .egg-gbar {
+  position: absolute;
+  z-index: 2147483000;
+  pointer-events: none;
+  will-change: transform;
+}
+html[data-egg-on] .egg-gbar[data-orientation="vertical"] { pointer-events: auto; touch-action: none; }
+
+/* 轨道：细灰圆角条 */
+html[data-egg-on] .egg-gbar-track {
+  position: absolute;
+  border-radius: 999px;
+  background: rgba(120, 132, 156, 0.32);
+}
+/* 填充：主题色，随进度/滚动 scale 拉伸（transform-origin 由 JS 设） */
+html[data-egg-on] .egg-gbar-fill {
+  position: absolute;
+  border-radius: 999px;
+  background: linear-gradient(90deg,
+    color-mix(in srgb, var(--color-primary, #4a90e2) 78%, white 22%),
+    var(--color-primary, #4a90e2));
+  box-shadow: 0 0 10px color-mix(in srgb, var(--color-primary, #4a90e2) 50%, transparent);
+  will-change: transform;
+}
+html[data-egg-on] .egg-gbar[data-orientation="vertical"] .egg-gbar-fill {
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--color-primary, #4a90e2) 78%, white 22%),
+    var(--color-primary, #4a90e2));
+}
+/* 竖向只留主题色填充与透镜，不画灰色虚影轨道 */
+html[data-egg-on] .egg-gbar[data-orientation="vertical"] .egg-gbar-track { background: transparent !important; }
+/* 竖向 overlay：默认淡出，滚动/拖动时显现 */
+html[data-egg-on] .egg-gbar[data-orientation="vertical"] { opacity: 0; transition: opacity 180ms ease; }
+html[data-egg-on] .egg-gbar[data-orientation="vertical"].is-active { opacity: 1; }
+/* v4.21.5：歌词/播放详情页浮层打开时，底层页面/侧栏的竖向滚动条浮层（z-index 极高）
+   不得透出、也不能在页面边缘被点到；关闭歌词页后自动恢复 */
+html[data-egg-on]:has(.lyric-page) .egg-gbar[data-orientation="vertical"] {
+  opacity: 0 !important;
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+
+/* 玻璃透镜拇指：薄白雾 + 轻模糊 + 清晰白边，让身后的主题色填充真正透出来（LeiBox 那种透镜感） */
+html[data-egg-on] .egg-gbar-thumb {
+  position: absolute;
+  border-radius: 999px;
+  background: linear-gradient(180deg,
+    rgba(255,255,255,0.24) 0%,
+    rgba(255,255,255,0.06) 42%,
+    rgba(255,255,255,0.18) 100%);
+  -webkit-backdrop-filter: blur(1.5px) saturate(190%) brightness(1.08) contrast(1.04);
+  backdrop-filter: blur(1.5px) saturate(190%) brightness(1.08) contrast(1.04);
+  border: 1px solid rgba(255,255,255,0.92);
+  box-shadow:
+    inset 0 0 0 1px rgba(255,255,255,0.38),
+    inset 0 1px 1px rgba(255,255,255,0.95),
+    inset 0 -2px 3px rgba(255,255,255,0.26),
+    0 2px 9px rgba(15,23,42,0.20),
+    0 1px 2px rgba(15,23,42,0.10);
+  will-change: transform;
+  transition: transform 70ms linear;
+}
+/* 横向按下：透镜放大（变量参与 JS 的 transform，不会被 inline 样式吃掉） */
+html[data-egg-on] .egg-gbar[data-orientation="horizontal"] .egg-gbar-thumb.is-pressed {
+  --egg-gs-sx: 1.3;
+  --egg-gs-sy: 1.18;
+  background: linear-gradient(180deg,
+    rgba(255,255,255,0.34) 0%,
+    rgba(255,255,255,0.10) 45%,
+    rgba(255,255,255,0.26) 100%);
+  box-shadow:
+    inset 0 0 0 1px rgba(255,255,255,0.5),
+    inset 0 1px 2px rgba(255,255,255,1),
+    inset 0 -2px 4px rgba(255,255,255,0.34),
+    0 5px 16px rgba(15,23,42,0.26);
+}
+/* 竖向按下：横向膨胀 */
+html[data-egg-on] .egg-gbar[data-orientation="vertical"] .egg-gbar-thumb.is-pressed {
+  --egg-gs-sx: 1.3;
+  box-shadow:
+    inset 0 0 0 1px rgba(255,255,255,0.5),
+    inset 0 1px 2px rgba(255,255,255,1),
+    0 3px 12px rgba(15,23,42,0.24);
+}
+/* 深色主题 */
+html[data-theme="dark"][data-egg-on] .egg-gbar-track { background: rgba(255,255,255,0.16); }
+html[data-theme="dark"][data-egg-on] .egg-gbar-thumb {
+  background: linear-gradient(180deg, rgba(255,255,255,0.4), rgba(255,255,255,0.18) 48%, rgba(255,255,255,0.3));
+  border-color: rgba(255,255,255,0.75);
+}
+
+/* 隐藏宿主灰滚动条：Vue 把 .scrollbar 插在 .scroll-area 下，不在 .scrollbar-wrap 内，必须同时命中父级 */
+html[data-egg-on] .scroll-area.page-scroll-area > .scrollbar,
+html[data-egg-on] .scroll-area.page-scroll-area > .scrollbar > .scrollbar-thumb,
+html[data-egg-on] .scroll-area:has(> .scrollbar-wrap.egg-gslider) > .scrollbar,
+html[data-egg-on] .scroll-area:has(> .scrollbar-wrap.egg-gslider) > .scrollbar > .scrollbar-thumb,
+html[data-egg-on] .scrollbar-wrap.egg-gslider .scrollbar,
+html[data-egg-on] .scrollbar-wrap.egg-gslider .scrollbar-thumb {
+  display: none !important;
+  opacity: 0 !important;
+  visibility: hidden !important;
+}
+/* 宿主还有一套 :hover::-webkit-scrollbar-thumb 会把原生灰拇指点亮，这里一并压掉 */
+html[data-egg-on] .scroll-area:has(> .scrollbar-wrap.egg-gslider)::-webkit-scrollbar,
+html[data-egg-on] .scrollbar-wrap.egg-gslider::-webkit-scrollbar,
+html[data-egg-on] .scrollbar-wrap.egg-gslider *::-webkit-scrollbar {
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
+}
+html[data-egg-on] .scroll-area:has(> .scrollbar-wrap.egg-gslider):hover::-webkit-scrollbar-thumb,
+html[data-egg-on] .scrollbar-wrap.egg-gslider:hover::-webkit-scrollbar-thumb,
+html[data-egg-on] .scrollbar-wrap.egg-gslider:hover::-webkit-scrollbar-thumb {
+  background-color: transparent !important;
+  opacity: 0 !important;
+}
+
+/* ===== v4.4.9 侧栏玻璃标签：常用功能 / 我的乐库 / 我的歌单 各自独立挂一个上游 GlassTabs
+ * （orientation=vertical，三个实例互不共享容器），歌单切换是横排 GlassTabs。
+ * 轨道、选中胶囊、文字色用库自带类；下面只做适配层必需的结构布局：
+ * 槽位、宿主隐藏、图标/文字/行尾 × 排列、窄分段两格等分。 */
+html[data-egg-on] [data-egg-st] > :not(.egg-gtabs-slot) {
+  display: none !important;
+}
+html[data-egg-on] .sidebar-shortcuts .shortcut-list[data-egg-st="shortcut"]:not(.is-hidden) {
+  overflow: visible !important;
+}
+html[data-egg-on] .egg-st-slot {
+  display: block !important;
+  width: 100% !important;
+  min-height: 0 !important;
+  background: transparent !important;
+  padding: 0 !important;
+}
+html[data-egg-on] .egg-st-slot > .egg-gtabs {
+  width: 100%;
+  box-sizing: border-box;
+  max-width: none;
+  max-height: none;
+  height: auto;
+}
+html[data-egg-on] .egg-st-slot .egg-gtabs > [role="radio"] {
+  justify-content: flex-start;
+}
+/* 图标 | 文字 + 行尾 ×：文字包裹层撑满剩余宽度，× 贴行尾 */
+html[data-egg-on] .egg-st-slot .egg-gtabs > [role="radio"] > span:has(> .egg-st-label) {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+html[data-egg-on] .egg-st-label {
+  display: inline-flex;
+  align-items: center;
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 6px;
+}
+html[data-egg-on] .egg-st-text {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* ===== v4.35.8 侧栏竖排玻璃标签配色校正（浅色主题）
+ * 宿主 html 常驻 .dark 类，上游 GlassTabs 的 Tailwind dark: 变体默认激活：
+ *   - 选中项文字 text-white（白字压在白色选中胶囊上几乎看不见）；
+ *   - 未选中 text-neutral-400（发灰发虚，宿主原生快捷项是深色文字）；
+ *   - 选中胶囊 dark:bg-neutral-700（浅色玻璃里冒出一块深灰）；
+ *   - 图标取宿主 --color-primary-text（#ffecde 淡粉），收起 rail 下选中图标几乎不可见。
+ * 这里在浅色主题下按宿主自身浅色 token 固定：图标 var(--icon-main)、未选中文字深灰、选中黑字、
+ * 胶囊白色珠光。深色主题（data-theme="dark"）沿用上游原配色不动。 */
+html[data-egg-on]:not([data-theme="dark"]):not(.dark) .sidebar-wrapper .egg-st-slot .egg-gtabs > [role="radio"] {
+  color: var(--color-text-secondary, #2f2f2f) !important;
+}
+html[data-egg-on]:not([data-theme="dark"]):not(.dark) .sidebar-wrapper .egg-st-slot .egg-gtabs > [role="radio"][aria-checked="true"] {
+  color: var(--color-text-main, #000) !important;
+}
+html[data-egg-on]:not([data-theme="dark"]):not(.dark) .sidebar-wrapper .egg-st-slot .egg-gtabs > [role="radio"] .egg-st-icon,
+html[data-egg-on]:not([data-theme="dark"]):not(.dark) .sidebar-wrapper .egg-st-slot .egg-gtabs > [role="radio"] .egg-st-icon svg {
+  color: var(--icon-main, rgba(0, 0, 0, 0.8)) !important;
+}
+html[data-egg-on]:not([data-theme="dark"]):not(.dark) .sidebar-wrapper .egg-st-slot .egg-gtabs > [role="radio"] [data-glass-highlight] {
+  background-color: rgba(255, 255, 255, 0.92) !important;
+  box-shadow:
+    0 1px 4px rgba(15, 23, 42, 0.12),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.75) !important;
+}
+/* 图标快照：宿主 svg 18px，歌单封面 26px 圆角 */
+html[data-egg-on] .egg-st-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  overflow: hidden;
+}
+html[data-egg-on] .egg-st-icon svg,
+html[data-egg-on] .egg-st-icon > svg {
+  width: 18px;
+  height: 18px;
+  display: block;
+}
+html[data-egg-on] .egg-st-icon .cover-container {
+  width: 26px;
+  height: 26px;
+  flex: 0 0 26px;
+  border-radius: 6px;
+  overflow: hidden;
+}
+html[data-egg-on] .egg-st-icon:has(.cover-container) {
+  flex: 0 0 26px;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  overflow: hidden;
+}
+html[data-egg-on] .egg-st-icon:has(.cover-container) img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+/* 移除 ×：默认隐藏，hover 整行时在行尾显现 */
+html[data-egg-on] .egg-st-remove {
+  display: none;
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+  margin-left: auto;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: rgba(30, 32, 40, 0.55);
+  background: rgba(255, 255, 255, 0.75);
+  box-shadow: 0 1px 4px rgba(15, 23, 42, 0.16);
+  cursor: pointer;
+  z-index: 5;
+}
+html[data-egg-on] .egg-st-slot .egg-gtabs > [role="radio"]:hover .egg-st-remove {
+  display: inline-flex;
+}
+html[data-egg-on] .egg-st-remove:hover {
+  color: #d1345b;
+  background: #fff;
+}
+
+/* 歌单切换（自建歌单 | 收藏歌单）：v4.6.0 复原 v4.4.6 的紧凑横向胶囊（22px 药丸 + 白底投影）
+ * 槽位接管宿主两格的等宽布局；外轨道 2px 内边距、无间隙，选中白胶囊 90% 白 + 投影。 */
+html[data-egg-on] .sidebar-playlist-header > .min-w-0[data-egg-seg] {
+  position: relative !important;
+  gap: 0 !important;
+}
+html[data-egg-on] .egg-seg-slot {
+  display: flex !important;
+  align-items: center !important;
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+  background: transparent !important;
+  padding: 0 !important;
+}
+html[data-egg-on] .egg-seg-slot > .egg-gtabs {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+  max-width: none;
+  max-height: none;
+  height: auto;
+  padding: 2px !important;
+  gap: 0 !important;
+  border-radius: 999px !important;
+}
+html[data-egg-on] .egg-seg-slot .egg-gtabs > [role="radio"] {
+  flex: 1 1 0 !important;
+  min-width: 0 !important;
+  height: 22px !important;
+  padding: 0 6px !important;
+  border-radius: 999px !important;
+  font-size: 10px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0 !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+/* 选中文字跟随系统主题文字色：浅色深字白胶囊，深色浅字黑胶囊（与其它竖排标签一致） */
+html[data-egg-on]:not(.dark) .egg-seg-slot .egg-gtabs > [role="radio"][aria-checked="true"] {
+  color: var(--color-text-main, #000) !important;
+  font-weight: 700 !important;
+}
+html[data-egg-on] .egg-seg-slot .egg-gtabs > [role="radio"][aria-checked="false"] {
+  color: var(--color-text-secondary, rgba(60, 62, 70, 0.62)) !important;
+}
+html[data-egg-on] .egg-seg-slot .egg-gtabs [data-glass-highlight] {
+  border-radius: 999px !important;
+  background-color: rgba(255, 255, 255, 0.9) !important;
+  box-shadow:
+    0 1px 4px rgba(15, 23, 42, 0.14),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.75) !important;
+}
+html.dark[data-egg-on] .egg-seg-slot .egg-gtabs {
+  background-color: rgba(255, 255, 255, 0.10) !important;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.14),
+    0 4px 14px rgba(0, 0, 0, 0.25) !important;
+}
+html.dark[data-egg-on] .egg-seg-slot .egg-gtabs > [role="radio"][aria-checked="false"] {
+  color: rgba(235, 236, 240, 0.66) !important;
+}
+html.dark[data-egg-on] .egg-seg-slot .egg-gtabs > [role="radio"][aria-checked="true"] {
+  color: rgba(255, 255, 255, 0.96) !important;
+}
+html.dark[data-egg-on] .egg-seg-slot .egg-gtabs [data-glass-highlight] {
+  background-color: rgba(18, 19, 24, 0.92) !important;
+  box-shadow:
+    0 1px 4px rgba(0, 0, 0, 0.45),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.12) !important;
+}
+
+
+/* ===== v4.4.8：歌单封面一直显示骨架/占位图 =====
+   原因：图标是宿主节点的 outerHTML 快照，宿主歌单在可见前 img 保持 opacity-0 + skeleton 无限 shimmer；
+   快照后 class 不再更新。停掉无限动画、图片加载完直接显示。 */
+html[data-egg-on] .egg-st-icon .skeleton--animated {
+  animation: none !important;
+}
+html[data-egg-on] .egg-st-icon .skeleton {
+  background: transparent !important;
+}
+html[data-egg-on] .egg-st-icon img.cover-img {
+  opacity: 1 !important;
+}
+html[data-egg-on] .egg-st-icon .skeleton--animated::before {
+  animation: none !important;
+  display: none !important;
+}
+
+/* ===== v4.5.0 常用功能宿主的玻璃托底（v4.3.1 的整块卡片渐变/描边/模糊）去掉，直接透出壁纸.
+ * v4.6.0：竖向三块由上游 GlassTabs 自带类恢复圆角灰底（图2 的阴影/托底感：rounded-[20px] +
+ * bg-black/[0.05] p-1 / dark:bg-white/[0.08]），不再压成透明；透明只留给宿主 shortcut-list。 */
+html[data-egg-on] .sidebar-shortcuts .shortcut-list[data-egg-st="shortcut"] {
+  background-image: none !important;
+  background-color: transparent !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  box-shadow: none !important;
+  border-radius: 0 !important;
+}
+
+/* ===== v4.6.0 去掉侧栏与主区之间的竖向白色分割线（宿主 .sidebar-boundary） */
+html[data-egg-on] .sidebar-boundary {
+  opacity: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+/* ===== v4.6.0 常用功能标题按钮 + 加号 → 上游清透玻璃按钮（GlassButton clear 同款，见 entry-button）
+ * 与侧栏其它 .egg-gbtn 一致：不吃宿主渐变/模糊，由 GlassLayer + .egg-gbtn 玻璃描边/悬停/按压缩放承担。 */
+html[data-egg-on] .sidebar-shortcuts .shortcut-header-toggle.egg-gbtn {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 4px !important;
+  height: 24px !important;
+  padding: 0 9px !important;
+  border-radius: 9999px !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
+  line-height: 1 !important;
+  color: var(--color-text-secondary, rgb(95, 95, 95)) !important;
+  background-image: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+html[data-egg-on] .sidebar-shortcuts .shortcut-add-btn.egg-gbtn {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  width: 24px !important;
+  height: 24px !important;
+  min-width: 24px !important;
+  padding: 0 !important;
+  border-radius: 9999px !important;
+  background-image: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+/* ===== v4.6.0 我的乐库：放开宿主 nav.sidebar-section-body 的 overflow:hidden，
+ * 长按「我最喜爱」等行时 GlassLens 的玻璃透镜/阴影可越出该区域显示，不再被裁成一条。 */
+html[data-egg-on] .sidebar-section-body:has([data-egg-st="list"]) {
+  overflow: visible !important;
+}
+
+/* ===== v4.8.0 折叠态（rail / menu）竖排图标居中 =====
+ * 上游 GlassTabs 选项带 px-3.5 + justify-start + 占位 label，折叠态文字被宿主隐藏后
+ * 图标中心落在 x=45（侧栏中心 x=40），右偏 5px。折叠态下去掉左右内边距、让 icon 居中，
+ * 并隐藏占位 label（含行尾 ×）；展开态保持上游原样不动。 */
+html[data-egg-on] .sidebar-rail .egg-st-slot .egg-gtabs > [role="radio"] {
+  padding: 0 !important;
+  gap: 0 !important;
+  justify-content: center !important;
+}
+/* label 由 <span class="relative z-20">（flex:1 1 auto）包裹并占住右侧空间，须隐藏整层包裹，
+ * 否则 icon 被挤到左侧 cx=31；隐藏后 option 只剩 icon 一个 flex 子项，justify-center 即居中。 */
+html[data-egg-on] .sidebar-rail .egg-st-slot .egg-gtabs [role="radio"] > span:has(> .egg-st-label) {
+  display: none !important;
+}
+
+/* ===== v4.8.0 侧栏收回/展开动画（v4.35.0 恢复逐项错峰）=====
+ * 复刻 leibox-nav-side-push-react 的动画语言，保留 EchoMusic 的「向左收回 / 向右展开」宽度方向与 80↔230 位置：
+ *  1) 容器推拉：cubic-bezier(.54,.02,.23,1) .61s（leibox 的 main/nav 曲线）；
+ *  2) 内容项错峰进入：translateY(110%)→0 + 淡入，.5s cubic-bezier(.21,.83,.23,1)，
+ *     delay = .14s + i*.045s（leibox 的 .row button --wait/--step）。
+ *  3) 折叠按钮图标：rotate -90deg→0 的 .5s 旋转（leibox 的 toggle sight/burger）。
+ * v4.34.0 曾删掉逐项错峰（它让玻璃引擎在过渡期逐帧重拍快照而卡顿）；v4.35 配合 rAF 闸门
+ * 补帧 8→2 帧 + 图片缓存有界化 + 纹理 park/resume 恢复动画；v4.35.5 真根因：宿主
+ * .sidebar-rail-item 的 transition 让 border-radius 从 6px 过渡到 9999px，玻璃引擎在过渡中按
+ * 方角画了一帧——已在 .egg-gbtn 禁掉圆角过渡，动画恢复 leibox 原版上滑。 */
+html[data-egg-on] .sidebar-wrapper,
+html[data-egg-on] #main-sidebar.sidebar {
+  transition-duration: .61s !important;
+  transition-timing-function: cubic-bezier(.54, .02, .23, 1) !important;
+}
+
+/* v4.35.5：恢复 leibox 原版的上滑错峰（translateY(110%)→0 + 淡入）。
+ * 之前 v4.35.2 为躲「变方」改成了 scale(.88)→1，结果按钮整体放大弹跳；
+ * 真正根因是宿主 transition 让 border-radius 从 6px 过渡到 9999px，已在 .egg-gbtn 禁掉该过渡。 */
+@keyframes egg-nav-in {
+  from { opacity: 0; transform: translateY(110%); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* v4.35.4：只给不含圆形玻璃按钮的容器做错峰动画。
+ * `.sidebar-rail-nav` 里是「我最喜爱 / 音乐云盘 / 播放历史」三枚圆形 GlassButton，
+ * 容器一 transform（translateY 或 scale），引擎在动画边界重拍出的玻璃就是竖向圆角矩形（变方）。
+ * 这里把该容器从动画名单里剔除——三枚按钮永远静止在正圆状态，其它容器动画照旧。 */
+html[data-egg-on] .sidebar-full-panel > .sidebar-profile,
+html[data-egg-on] .sidebar-full-panel .sidebar-content .scrollbar-view > *,
+html[data-egg-on] .sidebar-full-panel > .sidebar-layout-toolbar,
+html[data-egg-on] .sidebar-rail .sidebar-content .scrollbar-view > *:not(.sidebar-rail-nav) {
+  animation: egg-nav-in .5s cubic-bezier(.21, .83, .23, 1) both;
+}
+html[data-egg-on] .sidebar-full-panel > .sidebar-profile { animation-delay: .14s; }
+html[data-egg-on] .sidebar-full-panel .sidebar-content .scrollbar-view > *:nth-child(1) { animation-delay: .185s; }
+html[data-egg-on] .sidebar-full-panel .sidebar-content .scrollbar-view > *:nth-child(2) { animation-delay: .23s; }
+html[data-egg-on] .sidebar-full-panel .sidebar-content .scrollbar-view > *:nth-child(3) { animation-delay: .275s; }
+html[data-egg-on] .sidebar-full-panel .sidebar-content .scrollbar-view > *:nth-child(4) { animation-delay: .32s; }
+html[data-egg-on] .sidebar-full-panel > .sidebar-layout-toolbar { animation-delay: .41s; }
+html[data-egg-on] .sidebar-rail .sidebar-content .scrollbar-view > *:nth-child(1) { animation-delay: .185s; }
+html[data-egg-on] .sidebar-rail .sidebar-content .scrollbar-view > *:nth-child(2) { animation-delay: .23s; }
+html[data-egg-on] .sidebar-rail .sidebar-content .scrollbar-view > *:nth-child(3) { animation-delay: .275s; }
+html[data-egg-on] .sidebar-rail .sidebar-content .scrollbar-view > *:nth-child(4) { animation-delay: .32s; }
+
+@keyframes egg-nav-turn {
+  from { opacity: .35; transform: rotate(-90deg) scale(.9); }
+  to   { opacity: 1; transform: rotate(0) scale(1); }
+}
+html[data-egg-on] .sidebar-app-tool[aria-label="折叠侧栏"] svg,
+html[data-egg-on] .sidebar-app-tool[aria-label="展开侧栏"] svg {
+  animation: egg-nav-turn .5s cubic-bezier(.21, .83, .23, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-egg-on] .sidebar-wrapper,
+  html[data-egg-on] #main-sidebar.sidebar {
+    transition-duration: 0s !important;
+  }
+  html[data-egg-on] .sidebar-full-panel > .sidebar-profile,
+  html[data-egg-on] .sidebar-full-panel .sidebar-content .scrollbar-view > *,
+  html[data-egg-on] .sidebar-full-panel > .sidebar-layout-toolbar,
+  html[data-egg-on] .sidebar-rail .sidebar-content .scrollbar-view > *,
+  html[data-egg-on] .sidebar-app-tool[aria-label="折叠侧栏"] svg,
+  html[data-egg-on] .sidebar-app-tool[aria-label="展开侧栏"] svg {
+    animation: none !important;
+  }
+}
+
+/* ===== v4.10.2 播放栏「液态玻璃卡片」：层级 = 动画(-2) → 玻璃卡(-1) → 玻璃按钮(0/1000)
+ * 玻璃本身仍由 panel.bundle.js 的 GlassLayer 提供；这里只画示例中的 marquee 背景与圆角。
+ * 不透明度回到上游 GlassCard 默认：浅色 0.85、深色 0.62，blur 3；
+ * 动画在玻璃下方并由 live 玻璃逐帧折射；每半排 12 个胶囊铺满整条播放栏。 */
+html[data-egg-on] .main-player-panel,
+html[data-egg-on] .skin-player-panel {
+  border-radius: 22px !important;
+}
+html[data-egg-on] .main-player-panel {
+  background: transparent !important;
+}
+
+.egg-player-card-marquee {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  pointer-events: none;
+  overflow: hidden;
+  border-radius: inherit;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 6px;
+  /* v4.15.0 彩色胶囊在左右两端渐隐，不再顶到圆角边缘像溢出 */
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 5%, #000 95%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0, #000 5%, #000 95%, transparent 100%);
+}
+.egg-player-card-row {
+  display: flex;
+  width: max-content;
+  animation: egg-player-marquee 40s linear infinite;
+  will-change: transform;
+}
+.egg-player-card-row--reverse {
+  animation-direction: reverse;
+  animation-duration: 48s;
+}
+.egg-player-card-half {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 10px;
+  padding-right: 10px;
+}
+.egg-player-card-pill {
+  width: 96px;
+  height: 28px;
+  flex: 0 0 auto;
+  border-radius: 9999px;
+}
+@keyframes egg-player-marquee {
+  from { transform: translate3d(0, 0, 0); }
+  to   { transform: translate3d(-50%, 0, 0); }
+}
+
+/* 玻璃托底：只用上游面板的光学；把阴影压成上沿投影，避免整条播放栏发黑 */
+html[data-egg-on] .egg-gpanel.egg-player-card-glass {
+  --egg-gpanel-tint: .85;
+  border-radius: 22px !important;
+  box-shadow: 0 6px 26px rgba(15, 23, 42, .12) !important;
+  z-index: -1 !important;
+}
+html.dark[data-egg-on] .egg-gpanel.egg-player-card-glass,
+html[data-theme="dark"][data-egg-on] .egg-gpanel.egg-player-card-glass {
+  --egg-gpanel-tint: .62;
+}
+
+/* v4.15.0：玻璃卡再透 20%（.68 × 0.8 → .54），配合增强的边缘折射；
+ * v4.14.1 起改为「透明度提高」方向（底层彩色胶囊更明显透出卡面）。
+ * 玻璃卡自身仍由上游 GlassLayer（live 折射底层 marquee、tint 原版 .85/.62）提供；
+ * 调这个变量可控制透底强度：1 = 完全不透底（纯玻璃卡成品），越小底层彩色越多。 */
+html[data-egg-on] .egg-player-card-glass canvas {
+  opacity: var(--egg-player-card-glass-alpha, .54);
+}
+
+/* ===== v4.14.0 侧栏玻璃托底加深 20% + 字体清晰度提升 =====
+ * 上游 GlassTabs 轨道默认浅色 bg-black/[0.05]、深色 bg-white/[0.08]；
+ * 托底加深 20%：浅色黑 0.05→0.06，深色白 0.08→0.096，让分组边界与文字对比更清楚。
+ * 字体：宿主在 html 上设了 -webkit-font-smoothing: antialiased（Windows 下关掉 ClearType、
+ * 文字发虚），侧栏内恢复 auto 让系统次像素渲染生效，并开启 optimizeLegibility，
+ * 字重 600→700，提高文字边缘清晰度与对比。 */
+html[data-egg-on] .sidebar-wrapper .egg-gtabs {
+  background-color: rgba(0, 0, 0, .06) !important;
+}
+html.dark[data-egg-on] .sidebar-wrapper .egg-gtabs,
+html[data-theme="dark"][data-egg-on] .sidebar-wrapper .egg-gtabs {
+  background-color: rgba(255, 255, 255, .096) !important;
+}
+html[data-egg-on] .sidebar-wrapper,
+html[data-egg-on] .sidebar-wrapper * {
+  -webkit-font-smoothing: auto !important;
+  text-rendering: optimizeLegibility !important;
+}
+html[data-egg-on] .sidebar-wrapper .egg-st-slot .egg-gtabs > [role="radio"] {
+  font-weight: 700 !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .egg-player-card-row {
+    animation: none !important;
+  }
+}
+
+/* v4.81.1 播放栏整组连通玻璃：六组宿主各垫一块 GlassButton（.egg-bar-glass），原生按钮在上层不动 */
+html[data-egg-on] .main-player-panel .player-bar-left-actions,
+html[data-egg-on] .main-player-panel .player-bar-action-strip:not(.player-bar-left-actions):not(.player-actions),
+html[data-egg-on] .main-player-panel .player-actions,
+html[data-egg-on] .lyric-page .lyric-bar .bar-song-actions,
+html[data-egg-on] .lyric-page .lyric-bar .bar-controls,
+html[data-egg-on] .lyric-page .lyric-bar .bar-right {
+  position: relative;
+  isolation: isolate;
+}
+html[data-egg-on] .egg-bar-glass {
+  position: absolute !important;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  border-radius: 9999px !important;
+  pointer-events: none !important;
+  background: transparent !important;
+  border: 0 !important;
+  box-shadow: none !important;
+  z-index: -1 !important;
+}
+html[data-egg-on] .egg-bar-glass canvas[aria-hidden] {
+  opacity: var(--egg-player-card-glass-alpha, .54);
+  pointer-events: none !important;
+}
+/* v4.82.0 原生切换动画恢复：未就绪的玻璃先隐藏，避免淡入/上滑途中露出 300×150 黑画布 */
+html[data-egg-on] .egg-bar-glass:not([data-glass-ready]),
+html[data-egg-on] .lyric-page .lyric-bar > .egg-lyric-bar-glass:not([data-glass-ready]),
+html[data-egg-on] .lyric-page .egg-gbg[data-glass-host]:not([data-glass-ready]) {
+  visibility: hidden !important;
+}
+html[data-egg-on] .lyric-page .lyric-bar:has(> .egg-lyric-bar-glass:not([data-glass-ready])) > .egg-lyric-bar-marquee {
+  visibility: hidden !important;
+}
+
+/* v4.80.0 歌词页底栏左侧「歌名 + 操作图标」整组右移 7px，且文字与图标按同一中心对齐。
+ * 图标条 5×28 + 4×4 = 156px，原左边界 x=16 → 中心 x=94；右移 7px 后中心 x=101。
+ * 文字用 width:max-content + translateX(calc(85px - 50%))：自身左边界 x=16，
+ * 位移 85 - W/2 后中心恒为 101，与图标中心重合，不随歌名长短变化、也不截断长歌名。 */
+html[data-egg-on] .lyric-page .lyric-bar .bar-song-actions {
+  transform: translateX(7px);
+}
+html[data-egg-on] .lyric-page .lyric-bar .bar-song-text {
+  width: max-content;
+  max-width: 420px;
+  transform: translateX(calc(85px - 50%));
+}
+
+/* ===== v4.18.8 歌词页流体背景（leibox BlueFlutedGlass 无棱纹 + 毛玻璃，去 logo） =====
+ * 组件 standalone 模式自己 fixed inset:0 铺满视口；这里把它的宿主钉在 .lyric-background 内，
+ * 层级压在歌词/封面之下、宿主原生模糊背景之上。互动由组件内部的 .bfg-stage 接收点击。 */
+html[data-egg-on] .lyric-background .egg-lyric-bg {
+  position: absolute !important;
+  inset: 0 !important;
+  z-index: 0 !important;
+  overflow: hidden;
+}
+html[data-egg-on] .lyric-background .egg-lyric-bg > [data-blue-fluted-glass],
+html[data-egg-on] .lyric-background .egg-lyric-bg [data-blue-fluted-glass] {
+  position: absolute !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+}
+/* 宿主原生模糊封面背景：仅流体背景选中时压到流体之下；
+ * 选宿主自带背景（律动/流沙/极光等）时必须恢复宿主原值，否则原生动态背景被压暗看不到。 */
+html[data-egg-bg="bfg"][data-egg-on] .lyric-background .lyric-blur-bg {
+  z-index: -1 !important;
+  opacity: .35 !important;
+}
+
+/* v4.20.7：流体背景选中时，托底改用 Echo 静态主题的主界面背景（从宿主 .theme-background-base
+ * 与 .layout-accent-gradient 提取）：浅色 #f6f6f6 / 深色 #171718，再叠各自的强调氛围渐变。
+ * 作用：① 给上游 surfaceColorOf 一个可见的 backgroundColor 判定玻璃明暗（流体是 WebGL canvas
+ * 无背景色，原会退到 html 深灰判黑雾）；② 让动态背景和静态主题的明暗基调一致。 */
+html[data-egg-bg="bfg"][data-egg-on] .lyric-background {
+  background-color: #f6f6f6 !important;
+  background-image: linear-gradient(180deg, rgba(198,215,255,.32) 0%, rgba(198,215,255,.30) 22%, rgba(198,215,255,.125) 55%, rgba(198,215,255,.04) 80.2%, rgba(198,215,255,0) 100%) !important;
+  background-repeat: no-repeat !important;
+  background-size: 100% 100% !important;
+}
+html.dark[data-egg-bg="bfg"][data-egg-on] .lyric-background,
+html[data-theme="dark"][data-egg-bg="bfg"][data-egg-on] .lyric-background {
+  background-color: #171718 !important;
+  background-image: linear-gradient(180deg, rgba(99,116,155,.30) 0%, rgba(99,116,155,.282) 22%, rgba(99,116,155,.12) 55%, rgba(99,116,155,.035) 80.2%, rgba(99,116,155,0) 100%) !important;
+}
+
+/* v4.18.9: 流体背景选中时，歌词页玻璃用上游 --glass-tint 变量判为 light 白雾，
+ * 配合 live 折射流体画面，透亮不黑。仅 data-egg-bg=bfg 时生效，切其他背景自动还原。 */
+html[data-egg-bg="bfg"][data-egg-on] .lyric-page [data-glass-host] {
+  --glass-tint: #eaf3fb !important;
+}
+html.dark[data-egg-bg="bfg"][data-egg-on] .lyric-page [data-glass-host],
+html[data-theme="dark"][data-egg-bg="bfg"][data-egg-on] .lyric-page [data-glass-host] {
+  --glass-tint: #7c93a8 !important;
+}
+
+/* ===== v4.19.3 歌词页底栏彩色胶囊 + 玻璃卡 =====
+ * 复用主播放栏的 marquee / GlassPanel。层级：marquee(-2) < 玻璃卡(-1) < 按钮玻璃。
+ * 底栏本身没有圆角（贴屏幕下沿），这里只做上下渐隐，避免胶囊顶到边缘。 */
+html[data-egg-on] .lyric-page .lyric-bar {
+  overflow: hidden;
+}
+html[data-egg-on] .lyric-page .egg-lyric-bar-marquee {
+  /* 与玻璃卡同步内缩：低于进度条 17px、左右 10px、底部 5px、圆角 20（v4.19.7 上下各加 3px） */
+  top: 17px !important;
+  left: 10px !important;
+  right: 10px !important;
+  bottom: 5px !important;
+  border-radius: 20px !important;
+  z-index: -2;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 4%, #000 96%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0, #000 4%, #000 96%, transparent 100%);
+}
+html[data-egg-on] .lyric-page .egg-gpanel.egg-lyric-bar-glass {
+  /* v4.19.7：圆角胶囊 + 低于进度条 17px + 四周留边（v4.19.4 是 20/8，上下各加 3px） */
+  top: 17px !important;
+  left: 10px !important;
+  right: 10px !important;
+  bottom: 5px !important;
+  height: auto !important;
+  border-radius: 20px !important;
+  box-shadow: 0 6px 26px rgba(15, 23, 42, .16), 0 0 0 1px rgba(255,255,255,.22) inset !important;
+  z-index: -1 !important;
+  --egg-gpanel-tint: .85;
+}
+html.dark[data-egg-on] .lyric-page .egg-gpanel.egg-lyric-bar-glass,
+html[data-theme="dark"][data-egg-on] .lyric-page .egg-gpanel.egg-lyric-bar-glass {
+  --egg-gpanel-tint: .62;
+}
+/* 透底强度：与主播放栏一致用 .54（原 .72 会让底栏雾蒙蒙，胶囊被压淡） */
+html[data-egg-on] .lyric-page .egg-lyric-bar-glass canvas {
+  opacity: var(--egg-lyric-bar-glass-alpha, .54);
+}
+
+/* v4.19.7: 图标在玻璃之上（右侧竖排工具列） */
+html[data-egg-on] .lyric-page .lyric-page-tools-group button > svg {
+  position: relative;
+  z-index: 2;
+}
+/* ===== v4.19.8 底栏玻璃卡明暗适配（浅色白雾亮投影 / 深色薄雾深投影） ===== */
+html[data-egg-on] .lyric-page .egg-gpanel.egg-lyric-bar-glass {
+  box-shadow: 0 6px 26px rgba(15, 23, 42, .16), 0 0 0 1px rgba(255, 255, 255, .22) inset !important;
+}
+html.dark[data-egg-on] .lyric-page .egg-gpanel.egg-lyric-bar-glass,
+html[data-theme="dark"][data-egg-on] .lyric-page .egg-gpanel.egg-lyric-bar-glass {
+  box-shadow: 0 6px 26px rgba(0, 0, 0, .34), 0 0 0 1px rgba(255, 255, 255, .12) inset !important;
+}
+/* 底栏 marquee 两端渐隐：深色下也保留，避免胶囊顶到圆角 */
+html.dark[data-egg-on] .lyric-page .egg-lyric-bar-marquee,
+html[data-theme="dark"][data-egg-on] .lyric-page .egg-lyric-bar-marquee {
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 4%, #000 96%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0, #000 4%, #000 96%, transparent 100%);
+}
+/* ===== v4.19.9 歌词页三处按钮：纯 CSS 玻璃 + CSS 动画（零 WebGL） =====
+ * 实测 7 个 GlassPanel(live) 把歌词页压到 16.5fps，隐藏后回到 60fps；
+ * 改为纯 CSS 后无 WebGL、无逐帧采样，点击不再慢半拍。
+ * ::before = 玻璃面（半透白 + 内高光 + 边缘光），::after = 流动光泽扫过动画。 */
+html[data-egg-on] .lyric-page .lyric-page-tools-group button {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 9999px !important;
+  background: transparent !important;
+  border: none !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+/* 玻璃面 */
+html[data-egg-on] .lyric-page .lyric-page-tools-group button::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background:
+    linear-gradient(160deg, rgba(255,255,255,.42) 0%, rgba(255,255,255,.16) 38%, rgba(255,255,255,.05) 62%, rgba(255,255,255,.22) 100%),
+    radial-gradient(120% 90% at 30% 8%, rgba(255,255,255,.55), transparent 58%);
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,.72),
+    inset 0 -1px 0 rgba(255,255,255,.20),
+    inset 0 0 0 1px rgba(255,255,255,.34),
+    0 3px 10px rgba(15,23,42,.14);
+  -webkit-backdrop-filter: blur(9px) saturate(150%);
+  backdrop-filter: blur(9px) saturate(150%);
+  transition: background .22s ease, box-shadow .22s ease, transform .18s cubic-bezier(.34,1.4,.64,1);
+}
+/* 流动光泽（CSS 动画，代替 WebGL 折射） */
+html[data-egg-on] .lyric-page .lyric-page-tools-group button::after {
+  content: "";
+  position: absolute;
+  inset: -40%;
+  z-index: -1;
+  border-radius: inherit;
+  pointer-events: none;
+  background: linear-gradient(115deg, transparent 34%, rgba(255,255,255,.62) 48%, rgba(255,255,255,.16) 56%, transparent 66%);
+  background-size: 260% 260%;
+  opacity: .55;
+  animation: egg-css-glass-sheen 5.2s ease-in-out infinite;
+  mix-blend-mode: screen;
+}
+@keyframes egg-css-glass-sheen {
+  0%   { background-position: 128% 0; opacity: .28; }
+  38%  { background-position: 22% 0; opacity: .68; }
+  62%  { background-position: -8% 0; opacity: .5; }
+  100% { background-position: 128% 0; opacity: .28; }
+}
+/* 悬停：玻璃提亮 + 轻微膨胀；按下：压回 */
+html[data-egg-on] .lyric-page .lyric-page-tools-group button:hover::before {
+  background:
+    linear-gradient(160deg, rgba(255,255,255,.58) 0%, rgba(255,255,255,.24) 38%, rgba(255,255,255,.10) 62%, rgba(255,255,255,.30) 100%),
+    radial-gradient(120% 90% at 30% 8%, rgba(255,255,255,.72), transparent 58%);
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,.86),
+    inset 0 -1px 0 rgba(255,255,255,.26),
+    inset 0 0 0 1px rgba(255,255,255,.46),
+    0 5px 16px rgba(15,23,42,.20);
+  transform: scale(1.06);
+}
+html[data-egg-on] .lyric-page .lyric-page-tools-group button:active::before {
+  transform: scale(.96);
+  box-shadow:
+    inset 0 2px 6px rgba(15,23,42,.18),
+    inset 0 0 0 1px rgba(255,255,255,.40),
+    0 2px 6px rgba(15,23,42,.14);
+}
+/* 深色模式：薄雾玻璃 + 弱白高光 */
+html.dark[data-egg-on] .lyric-page .lyric-page-tools-group button::before,
+html[data-theme="dark"][data-egg-on] .lyric-page .lyric-page-tools-group button::before {
+  background:
+    linear-gradient(160deg, rgba(255,255,255,.20) 0%, rgba(255,255,255,.07) 40%, rgba(0,0,0,.05) 66%, rgba(255,255,255,.11) 100%),
+    radial-gradient(120% 90% at 30% 8%, rgba(255,255,255,.26), transparent 60%);
+  box-shadow:
+    inset 0 1px 0 rgba(255,255,255,.34),
+    inset 0 -1px 0 rgba(255,255,255,.08),
+    inset 0 0 0 1px rgba(255,255,255,.16),
+    0 3px 12px rgba(0,0,0,.32);
+}
+html.dark[data-egg-on] .lyric-page .lyric-page-tools-group button::after,
+html[data-theme="dark"][data-egg-on] .lyric-page .lyric-page-tools-group button::after {
+  opacity: .34;
+}
+/* 图标在玻璃之上 */
+html[data-egg-on] .lyric-page .lyric-page-tools-group button > svg {
+  position: relative;
+  z-index: 2;
+}
+/* 减少动效：停掉流动光泽 */
+@media (prefers-reduced-motion: reduce) {
+  html[data-egg-on] .lyric-page .lyric-page-tools-group button::after {
+    animation: none !important;
+  }
+}
+
+
+
+/* ===== v4.36.0：歌词页与主页右上窗口控制统一尺寸 =====
+ * 去掉歌词页早期把玻璃组压到 32px 的覆盖（v4.20.4），恢复与主页相同的自然尺寸（5 枚 34px 项 + 2px 内边距）。
+ * 主页「更多」单独成组后，右侧 5 枚窗口控制组与歌词页该组宽度/高度完全一致（175.6×39.6）。 */
+
+
+/* v4.35.6：歌词页覆盖时隐藏主标题栏的窗口控制组。
+ * 主标题栏 .window-actions 在 .main-content（z=200）；歌词页打开期间它的玻璃组已卸载，但 5 个原生按钮
+ * 仍可见，透过半透明歌词背景与歌词页自己的右上窗口控制（z=1300）叠成重影。仅歌词页存在时隐藏。 */
+/* v4.36.3：只在歌词页停留（宿主未进入 data-leaving 退场）时隐藏；退场一开始立刻恢复主页窗口控制组，
+ * 与「更多应用」玻璃一致——切回主页时右上 5 枚窗口玻璃直接出现，不再等歌词页从 DOM 移除才显形。
+ * 歌词页自己的右上窗口玻璃留在覆盖层里随淡出一起消失，两层同位置交叉淡变，不闪不重影。 */
+html[data-egg-on]:has(.lyric-overlay-host:not([data-leaving])) .main-content .window-actions {
+  visibility: hidden !important;
+}
+
+/* ===== v4.20.9 歌词页三处控件边距对齐（红框：左 10 / 右 10 / 顶 4） =====
+ * 左上关闭按钮、右上窗口控制、右侧竖排工具列统一贴到同一条内边距线：
+ * 左/右各留 10px（与底栏玻璃卡 10px 一致），顶部距顶 4px；窗口控制高度 32 与左上按钮 34 视觉齐平。 */
+html[data-egg-on] .lyric-page .overlay-header-left {
+  left: 10px !important;
+  top: 4px !important;
+  height: 34px !important;
+  padding-bottom: 0 !important;
+}
+html[data-egg-on] .lyric-page .overlay-header .window-actions {
+  right: 10px !important;
+  top: 0 !important;
+}
+/* v4.47.13：上面两条 +5.2px / +7.2px 偏移是旧版「玻璃没有 gap、比原生按钮窄 5.2px」时的补丁。
+ * 现在 .egg-gbg 同步了宿主的 gap（item 与原生按钮逐像素一致、玻璃居中点=宿主中心），再补偏移反而把
+ * 右上窗口控制玻璃整体右推 5.2px 露出去——改回 50% 居中。 */
+html[data-egg-on] .lyric-page .overlay-header .window-actions .egg-gbg-overlay {
+  left: 50% !important;
+}
+html[data-egg-on] .main-content .window-actions .egg-gbg-overlay {
+  left: 50% !important;
+}
+/* v4.75.0：主页「更多」玻璃与右上角窗口控制玻璃不再粘在一起。
+ * 实测右移 15.6px 会让两块玻璃重叠 11px；恢复原位后玻璃间距正好 4px。z-index 保留防抢点击。 */
+html[data-egg-on] .main-content .native-titlebar:not(.overlay-header) .titlebar-tools {
+  transform: none;
+  z-index: 12;
+}
+html[data-egg-on] .lyric-page .lyric-page-tools {
+  right: 10px !important;
+}
+
+/* ===== v4.21.0 歌词页封面 → AlbumCoverTunnel 隧道转场 =====
+ * 遮罩层全屏覆盖（z 2000，高于歌词页 1300、低于抽屉 1410/toast 5000）。
+ * 转场：遮罩淡入 + 轻微缩放，进入时丝滑。 */
+html[data-egg-on] .lyric-page .cover-wrapper[data-egg-tunnel-entry="1"] {
+  cursor: pointer;
+  transition: transform .28s cubic-bezier(.22,.9,.3,1), filter .28s ease;
+}
+html[data-egg-on] .lyric-page .cover-wrapper[data-egg-tunnel-entry="1"]:hover {
+  transform: scale(1.02);
+  filter: brightness(1.04);
+}
+html[data-egg-on] .lyric-page .cover-wrapper[data-egg-tunnel-entry="1"]:focus-visible {
+  outline: 2px solid rgba(255,255,255,.8);
+  outline-offset: 4px;
+}
+html[data-egg-on] .egg-tunnel-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  background: #05060f;
+  overflow: hidden;
+  animation: egg-tunnel-in .42s cubic-bezier(.22,.9,.3,1) both;
+}
+html[data-egg-on] .egg-tunnel-layer [data-motion-surface] {
+  height: 100vh !important;
+  height: 100dvh !important;
+}
+@keyframes egg-tunnel-in {
+  from { opacity: 0; transform: scale(.985); }
+  to   { opacity: 1; transform: scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-egg-on] .egg-tunnel-layer { animation: none; }
+  html[data-egg-on] .lyric-page .cover-wrapper[data-egg-tunnel-entry="1"] { transition: none; }
+}
+
+/* ===== v4.21.7 歌曲列表 → 纯色 GlassTabs（同 glass-tabs-vertical，无玻璃、无阴影） =====
+ * ① 整块歌单区做成 GlassTabs 轨道面板：浅色 bg-black/[0.05]、深色 bg-white/[0.08]，圆角 34px
+ *   （= 行半高 30 + p-1 的 4px，与选中胶囊同心），用伪元素上下各外扩 4px，不改虚拟列表高度；
+ * ② 行左右各缩进 4px 形成 p-1，悬停 / 正在播放 / 右键目标 = 纯色选中胶囊：浅色 bg-white、
+ *   深色 neutral-700 rgb(64,64,64)，rounded-full，纯色过渡，不接 GlassLens / WebGL；
+ * ③ 去掉宿主原生阴影：列表行和封面 .cover-container 的 box-shadow 清零，并撤掉旧版套在
+ *   .song-card 上的常驻白纱托底（那层矩形底会顶在胶囊下面）。 */
+html[data-egg-on] .page-scroll-container .song-list-container { position: relative; }
+html[data-egg-on] .page-scroll-container .song-list-container::before {
+  content: "";
+  position: absolute;
+  inset: -4px 0;
+  border-radius: 34px;
+  background-color: rgba(0, 0, 0, 0.05);
+  pointer-events: none;
+  z-index: 0;
+}
+html.dark[data-egg-on] .page-scroll-container .song-list-container::before,
+html[data-theme="dark"][data-egg-on] .page-scroll-container .song-list-container::before {
+  background-color: rgba(255, 255, 255, 0.08);
+}
+html[data-egg-on] .page-scroll-container .song-list-container > .song-list-inner { z-index: 1; }
+html[data-egg-on] .page-scroll-container .song-list-row {
+  width: auto !important;
+  margin-left: 4px !important;
+  margin-right: 4px !important;
+  border-radius: 9999px !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  transition: background-color 0.2s ease !important;
+}
+html[data-egg-on] .page-scroll-container .song-list-row:not(.is-flash) { background-color: transparent !important; }
+html[data-egg-on] .page-scroll-container .song-list-row:not(.is-flash):hover,
+html[data-egg-on] .page-scroll-container .song-list-row:not(.is-flash).is-active,
+html[data-egg-on] .page-scroll-container .song-list-row:not(.is-flash).is-context-target {
+  background-color: #ffffff !important;
+}
+html.dark[data-egg-on] .page-scroll-container .song-list-row:not(.is-flash):hover,
+html.dark[data-egg-on] .page-scroll-container .song-list-row:not(.is-flash).is-active,
+html.dark[data-egg-on] .page-scroll-container .song-list-row:not(.is-flash).is-context-target,
+html[data-theme="dark"][data-egg-on] .page-scroll-container .song-list-row:not(.is-flash):hover,
+html[data-theme="dark"][data-egg-on] .page-scroll-container .song-list-row:not(.is-flash).is-active,
+html[data-theme="dark"][data-egg-on] .page-scroll-container .song-list-row:not(.is-flash).is-context-target {
+  background-color: rgb(64, 64, 64) !important;
+}
+html[data-egg-on] .page-scroll-container .song-list-row .song-card,
+html[data-egg-on] .page-scroll-container .song-list-row .song-card:hover,
+html[data-egg-on] .page-scroll-container .song-list-row .song-card:focus-within {
+  background-color: transparent !important;
+}
+html[data-egg-on] .page-scroll-container .song-list-row .cover-container,
+html[data-egg-on] .page-scroll-container .song-list-row .song-cover-frame {
+  box-shadow: none !important;
+}
+
+/* ===== v4.21.10 回到顶部：常驻预挂玻璃按钮（替换动态挂载，消除 0.3s 原生方角→圆形玻璃跳变） =====
+ * 插件为每个 .page-scroll-container 预建一枚 36px GlassButton（.egg-topbtn-slot 内），
+ * 页面加载时就把玻璃画好；平时 opacity:0 + pointer-events:none，宿主原生按钮一出现
+ * （slot.is-on）即 0.14s 淡入，玻璃已就绪不会再露原生图标；宿主原生按钮隐藏但仍由点击转发。 */
+html[data-egg-on] .egg-topbtn-slot {
+  position: absolute;
+  right: 24px;
+  bottom: 16px;
+  z-index: 50;
+  width: 36px;
+  height: 36px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.14s ease;
+}
+html[data-egg-on] .egg-topbtn-slot.is-on:has([data-glass-ready]),
+html[data-egg-on] .egg-topbtn-slot.is-on.egg-topbtn-fallback {
+  opacity: 1;
+  pointer-events: auto;
+}
+html[data-egg-on] .egg-topbtn {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  color: var(--color-text-main, #fff);
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+html[data-egg-on] .egg-topbtn-slot.egg-topbtn-fallback .egg-topbtn {
+  background: rgba(128, 128, 128, 0.35) !important;
+}
+/* 我们的常驻玻璃按钮就位后隐藏宿主原生按钮（保留 DOM，点击仍转发给它） */
+html[data-egg-on] .page-scroll-container:has(.egg-topbtn-slot) button[aria-label="回到顶部"]:not([data-egg-topbtn]) {
+  visibility: hidden !important;
+  pointer-events: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-egg-on] .egg-topbtn-slot { transition: none; }
+}
+
+/* ===== v4.86.0 迷你窗纯 CSS 毛玻璃（液态/毛玻璃两档通用）=====
+ * 迷你窗不再挂任何液态玻璃画布（GLSPanel / GlassButton / GlassPopup 已移除），
+ * 卡底、图标按钮与队列面板统一用 75% 薄雾四层合成 + 极淡板边，不随材质开关变化；
+ * 宿主 .mini-card / .mini-queue 的原生展开收起过渡保持不动。 */
+html[data-egg-on] main.mini-shell .mini-card {
+  background: transparent !important;
+  background-image: var(--egg-gls-bg-75) !important;
+  border-color: transparent !important;
+  box-shadow: var(--egg-gls-ring), var(--egg-gls-shadow) !important;
+  -webkit-backdrop-filter: blur(var(--egg-gls-blur-pl)) contrast(1.14) saturate(142%) brightness(0.99) !important;
+  backdrop-filter: blur(var(--egg-gls-blur-pl)) contrast(1.14) saturate(142%) brightness(0.99) !important;
+}
+html[data-egg-on] main.mini-shell .mini-window-btn,
+html[data-egg-on] main.mini-shell .mini-center-btn,
+html[data-egg-on] main.mini-shell .mini-action-btn,
+html[data-egg-on] main.mini-shell .mini-right-actions button[aria-label="播放队列"] {
+  border-radius: 9999px !important;
+  background: transparent !important;
+  background-image: var(--egg-gls-bg-75) !important;
+  border-color: transparent !important;
+  box-shadow: var(--egg-gls-ring), var(--egg-gls-shadow) !important;
+  -webkit-backdrop-filter: blur(var(--egg-gls-blur-pl)) contrast(1.14) saturate(142%) brightness(0.99) !important;
+  backdrop-filter: blur(var(--egg-gls-blur-pl)) contrast(1.14) saturate(142%) brightness(0.99) !important;
+}
+html[data-egg-on] main.mini-shell .mini-queue {
+  margin: 6px 6px 0 !important;
+  width: auto !important;
+  border: 0 !important;
+  border-radius: 18px !important;
+  background: transparent !important;
+  background-image: var(--egg-gls-bg-75) !important;
+  box-shadow: var(--egg-gls-ring) !important;
+  -webkit-backdrop-filter: blur(var(--egg-gls-blur-ct)) contrast(1.14) saturate(142%) brightness(0.99) !important;
+  backdrop-filter: blur(var(--egg-gls-blur-ct)) contrast(1.14) saturate(142%) brightness(0.99) !important;
+}
+/* 歌词页遮罩：宿主 .mini-lyric-scrim 是 84%→95% 的实色渐变（面积大，会把卡底盖回原来的白面板），
+ * 降到 42%→26% 的薄纱：仍压住封面底图保证歌词可读，同时透出玻璃卡 0.5 的底。 */
+html[data-egg-on] main.mini-shell .mini-lyric-scrim {
+  background: linear-gradient(180deg, rgba(255, 255, 255, .42), rgba(255, 255, 255, .26)) !important;
+}
+html.dark[data-egg-on] main.mini-shell .mini-lyric-scrim,
+html[data-theme="dark"][data-egg-on] main.mini-shell .mini-lyric-scrim {
+  background: linear-gradient(180deg, rgba(0, 0, 0, .42), rgba(0, 0, 0, .26)) !important;
+}
+
+/* ===== v4.22.0 迷你播放器窗口玻璃化 + 按钮居中 =====
+ * ① 居中：宿主 .mini-controls 是「52px 行 + 16px 行」两行网格，控件按 52px 行居中（cy=26），
+ *    又被 .mini-center / .mini-right-actions 的 margin-bottom:8px 再顶到 cy=22，置顶针 absolute top:6（cy=15），
+ *    都不在 64px 窗口中心（32）。这里把网格并成一行 64px、去掉 margin-bottom、置顶针按 50% 居中，
+ *    进度条还原为绝对定位贴底（宿主原位置），所有按钮都落在窗口垂直中线上。
+ * ② 毛玻璃按钮：.mini-window-btn / .mini-center-btn / .mini-action-btn 与队列按钮统一纯 CSS 薄雾（见上方）。
+ */
+html[data-egg-on] main.mini-shell .mini-controls {
+  grid-template-rows: 64px !important;
+  align-items: center !important;
+  /* 置顶针从右上角挪到中线后与音量键同一行；右侧多留 4px，让音量键与置顶针之间留出空隙（原来只隔 1px 会叠住） */
+  padding-right: 28px !important;
+}
+html[data-egg-on] main.mini-shell .mini-left-actions {
+  margin: 0 !important;
+  align-self: center !important;
+  justify-content: center !important;
+}
+html[data-egg-on] main.mini-shell .mini-cover-btn {
+  align-self: center !important;
+  margin: 0 !important;
+}
+html[data-egg-on] main.mini-shell .mini-center,
+html[data-egg-on] main.mini-shell .mini-right-actions {
+  margin-bottom: 0 !important;
+  align-self: center !important;
+}
+html[data-egg-on] main.mini-shell .mini-pin-btn {
+  position: absolute !important;
+  top: 50% !important;
+  margin-top: -9px !important;
+}
+/* 迷你进度条：.echo-slider-progress.egg-gslider{position:relative} 把它从绝对定位拽进网格、缩成 18px 小条；
+ * 还原宿主的 absolute left:91 / right:16 贴底布局，略收高给居中后的按钮让位。 */
+html[data-egg-on] main.mini-shell .mini-progress.egg-gslider {
+  position: absolute !important;
+  left: 91px !important;
+  right: 16px !important;
+  bottom: 1px !important;
+  height: 14px !important;
+}
+html[data-egg-on] main.mini-shell .mini-window-btn,
+html[data-egg-on] main.mini-shell .mini-center-btn,
+html[data-egg-on] main.mini-shell .mini-action-btn,
+html[data-egg-on] main.mini-shell .mini-right-actions button[aria-label="播放队列"] {
+  isolation: isolate;
+  -webkit-tap-highlight-color: transparent;
+}
+html[data-egg-on] main.mini-shell .mini-queue-scroll-content {
+  border-radius: 18px;
+}
+
+/* ===== v4.33.0 歌词页玻璃热缓存停放区 =====
+ * #egg-lyric-hotpark：不可见、不占布局、不拦点击的 fixed 停放容器；歌词页关闭时把动态背景、
+ * 底栏玻璃卡与 marquee、底栏四组按钮玻璃的玻璃组整体挪进来保温（视图带 data-glass-paused 暂停），
+ * 下次打开歌词页再原样挪回，省掉冷挂载与着色器编译。这里补齐它们在停放区所需的尺寸/外观，
+ * 保证停放前后盒子大小与真实歌词页一致（挪回时不触发画布重建）。 */
+html[data-egg-on] #egg-lyric-hotpark {
+  position: fixed !important;
+  left: 0;
+  top: 0;
+  width: 0;
+  height: 0;
+  overflow: visible;
+  pointer-events: none !important;
+  visibility: hidden !important;
+  z-index: -2147483647;
+}
+html[data-egg-on] #egg-lyric-hotpark .egg-lyric-hotbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 88px;
+  pointer-events: none;
+  overflow: hidden;
+}
+html[data-egg-on] #egg-lyric-hotpark .egg-lyric-bar-marquee {
+  top: 17px !important;
+  left: 10px !important;
+  right: 10px !important;
+  bottom: 5px !important;
+  border-radius: 20px !important;
+  z-index: -2;
+  -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 4%, #000 96%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0, #000 4%, #000 96%, transparent 100%);
+}
+html[data-egg-on] #egg-lyric-hotpark .egg-player-card-row {
+  animation-play-state: paused !important;
+}
+html[data-egg-on] #egg-lyric-hotpark .egg-gpanel.egg-lyric-bar-glass {
+  top: 17px !important;
+  left: 10px !important;
+  right: 10px !important;
+  bottom: 5px !important;
+  height: auto !important;
+  border-radius: 20px !important;
+  box-shadow: 0 6px 26px rgba(15, 23, 42, .16), 0 0 0 1px rgba(255, 255, 255, .22) inset !important;
+  z-index: -1 !important;
+  --egg-gpanel-tint: .85;
+}
+html.dark[data-egg-on] #egg-lyric-hotpark .egg-gpanel.egg-lyric-bar-glass,
+html[data-theme="dark"][data-egg-on] #egg-lyric-hotpark .egg-gpanel.egg-lyric-bar-glass {
+  box-shadow: 0 6px 26px rgba(0, 0, 0, .34), 0 0 0 1px rgba(255, 255, 255, .12) inset !important;
+  --egg-gpanel-tint: .62;
+}
+html[data-egg-on] #egg-lyric-hotpark .egg-lyric-bar-glass canvas {
+  opacity: var(--egg-lyric-bar-glass-alpha, .54);
+}
+
+/* ===== v4.46.7 深色主题侧栏文字色校正 =====
+ * 宿主深色走 html.dark 类（data-theme 为 null），但宿主 token --color-text-main/secondary
+ * 在深色下仍是 #000/#2f2f2f（宿主用 .dark 覆盖别处），插件里取 var(--color-text-*) 的规则
+ * 在深色下就成深色字压在深色玻璃上 → 看不清。这里给深色下显式亮色。 */
+html.dark[data-egg-on] .sidebar-shortcuts .shortcut-header-toggle,
+html[data-theme="dark"][data-egg-on] .sidebar-shortcuts .shortcut-header-toggle {
+  color: rgba(255, 255, 255, 0.82) !important;
+}
+html.dark[data-egg-on] .sidebar-wrapper .egg-st-slot .egg-gtabs > [role="radio"],
+html[data-theme="dark"][data-egg-on] .sidebar-wrapper .egg-st-slot .egg-gtabs > [role="radio"] {
+  color: rgba(235, 236, 240, 0.80) !important;
+}
+html.dark[data-egg-on] .sidebar-wrapper .egg-st-slot .egg-gtabs > [role="radio"][aria-checked="true"],
+html[data-theme="dark"][data-egg-on] .sidebar-wrapper .egg-st-slot .egg-gtabs > [role="radio"][aria-checked="true"] {
+  color: rgba(255, 255, 255, 0.96) !important;
+}
+html.dark[data-egg-on] .sidebar-wrapper .egg-st-slot .egg-gtabs > [role="radio"] .egg-st-icon,
+html.dark[data-egg-on] .sidebar-wrapper .egg-st-slot .egg-gtabs > [role="radio"] .egg-st-icon svg,
+html[data-theme="dark"][data-egg-on] .sidebar-wrapper .egg-st-slot .egg-gtabs > [role="radio"] .egg-st-icon,
+html[data-theme="dark"][data-egg-on] .sidebar-wrapper .egg-st-slot .egg-gtabs > [role="radio"] .egg-st-icon svg {
+  color: rgba(255, 255, 255, 0.82) !important;
+}
+/* 歌单行（sidebar-library-item 等宿主原生行）在深色玻璃上：亮字 */
+html.dark[data-egg-on] .sidebar-wrapper .sidebar-library-item,
+html[data-theme="dark"][data-egg-on] .sidebar-wrapper .sidebar-library-item {
+  color: rgba(240, 241, 245, 0.90) !important;
+}
+
+/* ===== v4.46.8 侧栏对齐修正 =====
+ * ① 常用功能胶囊(x30) / 自建歌单胶囊(x32) 各向左移 2px 对齐到 x28；
+ * ② 上下两个加号对齐：顶部加号 x176 右缘 200；底部「添加歌单」加号原 x194 右缘 218，
+ *    把歌单头部按钮组压紧（gap/pl 归零 + 胶囊缩 padding）后整组左移到右缘 200，底部加号 x176 与顶部对齐。 */
+html[data-egg-on] .sidebar-shortcuts .shortcut-header {
+  padding-left: 12px !important;   /* 原 14px：常用功能胶囊 30 → 28 */
+}
+html[data-egg-on] .sidebar-playlist-header {
+  padding-left: 28px !important;   /* 原 30px：自建歌单胶囊轨道 30 → 28 */
+}
+html[data-egg-on] .egg-seg-slot > .egg-gtabs {
+  padding-left: 0 !important;      /* 原 2px：高亮胶囊 32 → 30 → 28（与轨道左缘对齐） */
+  padding-right: 2px !important;
+}
+html[data-egg-on] .egg-seg-slot .egg-gtabs > [role="radio"] {
+  padding: 0 2px !important;       /* 原 0 6px：胶囊收窄（文字 4 字 40px 仍完整） */
+}
+html[data-egg-on] .sidebar-playlist-header > .flex.items-center.shrink-0 {
+  gap: 0 !important;               /* 原 2px */
+  padding-left: 0 !important;      /* 原 2px */
+  margin-right: 18px !important;   /* 整组左移 18px：底部加号 x194 → 176，与顶部加号对齐 */
+}
+
+/* ---- generated: GlassSearch utilities ---- */
+/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */
+@layer properties{@supports (((-webkit-hyphens:none)) and (not (margin-trim:block))) or ((-moz-orient:inline) and (not (color:rgb(from red r g b)))){*,:before,:after,::backdrop{--tw-translate-x:0;--tw-translate-y:0;--tw-translate-z:0;--tw-scale-x:1;--tw-scale-y:1;--tw-scale-z:1;--tw-rotate-x:initial;--tw-rotate-y:initial;--tw-rotate-z:initial;--tw-skew-x:initial;--tw-skew-y:initial;--tw-pan-x:initial;--tw-pan-y:initial;--tw-pinch-zoom:initial;--tw-border-style:solid;--tw-leading:initial;--tw-font-weight:initial;--tw-tracking:initial;--tw-ordinal:initial;--tw-slashed-zero:initial;--tw-numeric-figure:initial;--tw-numeric-spacing:initial;--tw-numeric-fraction:initial;--tw-shadow:0 0 #0000;--tw-shadow-color:initial;--tw-shadow-alpha:100%;--tw-inset-shadow:0 0 #0000;--tw-inset-shadow-color:initial;--tw-inset-shadow-alpha:100%;--tw-ring-color:initial;--tw-ring-shadow:0 0 #0000;--tw-inset-ring-color:initial;--tw-inset-ring-shadow:0 0 #0000;--tw-ring-inset:initial;--tw-ring-offset-width:0px;--tw-ring-offset-color:#fff;--tw-ring-offset-shadow:0 0 #0000;--tw-outline-style:solid;--tw-blur:initial;--tw-brightness:initial;--tw-contrast:initial;--tw-grayscale:initial;--tw-hue-rotate:initial;--tw-invert:initial;--tw-opacity:initial;--tw-saturate:initial;--tw-sepia:initial;--tw-drop-shadow:initial;--tw-drop-shadow-color:initial;--tw-drop-shadow-alpha:100%;--tw-drop-shadow-size:initial;--tw-backdrop-blur:initial;--tw-backdrop-brightness:initial;--tw-backdrop-contrast:initial;--tw-backdrop-grayscale:initial;--tw-backdrop-hue-rotate:initial;--tw-backdrop-invert:initial;--tw-backdrop-opacity:initial;--tw-backdrop-saturate:initial;--tw-backdrop-sepia:initial;--tw-duration:initial;--tw-ease:initial;--tw-content:""}}}@layer theme{:root,:host{--color-red-400:oklch(70.4% .191 22.216);--color-red-600:oklch(57.7% .245 27.325);--color-sky-500:oklch(68.5% .169 237.323);--color-blue-500:oklch(62.3% .214 259.815);--color-blue-600:oklch(54.6% .245 262.881);--color-neutral-200:oklch(92.2% 0 none);--color-neutral-300:oklch(87% 0 none);--color-neutral-400:oklch(70.8% 0 none);--color-neutral-500:oklch(55.6% 0 none);--color-neutral-600:oklch(43.9% 0 none);--color-neutral-700:oklch(37.1% 0 none);--color-neutral-800:oklch(26.9% 0 none);--color-neutral-900:oklch(20.5% 0 none);--color-black:#000;--color-white:#fff;--spacing:.25rem;--container-md:28rem;--container-xl:36rem;--text-xs:.75rem;--text-xs--line-height:calc(1 / .75);--text-sm:.875rem;--text-sm--line-height:calc(1.25 / .875);--text-base:1rem;--text-base--line-height:calc(1.5 / 1);--text-lg:1.125rem;--text-lg--line-height:calc(1.75 / 1.125);--font-weight-normal:400;--font-weight-medium:500;--font-weight-semibold:600;--tracking-tight:-.025em;--tracking-wide:.025em;--leading-snug:1.375;--leading-relaxed:1.625;--radius-lg:.5rem;--radius-xl:.75rem;--radius-2xl:1rem;--radius-3xl:1.5rem;--ease-out:cubic-bezier(0, 0, .2, 1);--ease-in-out:cubic-bezier(.4, 0, .2, 1);--blur-md:12px;--default-transition-duration:.15s;--default-transition-timing-function:cubic-bezier(.4, 0, .2, 1)}}@layer utilities{.\@container{container-type:inline-size}.pointer-events-none{pointer-events:none}.collapse{visibility:collapse}.invisible{visibility:hidden}.visible{visibility:visible}.visible\!{visibility:visible!important}.sr-only{clip-path:inset(50%);white-space:nowrap;border-width:0;width:1px;height:1px;margin:-1px;padding:0;position:absolute;overflow:hidden}.absolute{position:absolute}.fixed{position:fixed}.relative{position:relative}.static{position:static}.sticky{position:sticky}.inset-0{inset:0}.inset-x-0{inset-inline:0}.inset-x-2{inset-inline:calc(var(--spacing) * 2)}.-inset-y-2{inset-block:calc(var(--spacing) * -2)}.inset-y-0{inset-block:0}.inset-y-2{inset-block:calc(var(--spacing) * 2)}.start-0{inset-inline-start:calc(var(--spacing) * 0)}.-top-1{top:calc(var(--spacing) * -1)}.-top-1\.5{top:calc(var(--spacing) * -1.5)}.-top-2{top:calc(var(--spacing) * -2)}.top-0{top:0}.top-1{top:var(--spacing)}.top-1\/2{top:50%}.-right-2{right:calc(var(--spacing) * -2)}.-right-px{right:-1px}.right-0{right:0}.right-full{right:100%}.bottom-0{bottom:0}.-left-1\.5{left:calc(var(--spacing) * -1.5)}.left-0{left:0}.left-1{left:var(--spacing)}.left-9{left:calc(var(--spacing) * 9)}.left-10{left:calc(var(--spacing) * 10)}.left-11{left:calc(var(--spacing) * 11)}.left-12{left:calc(var(--spacing) * 12)}.left-14{left:calc(var(--spacing) * 14)}.left-24{left:calc(var(--spacing) * 24)}.left-\[52px\]{left:52px}.left-\[92px\]{left:92px}.isolate{isolation:isolate}.-z-10{z-index:calc(10 * -1)}.-z-\[3\]{z-index:calc(3 * -1)}.z-0{z-index:0}.z-10{z-index:10}.z-20{z-index:20}.z-40{z-index:40}.z-50{z-index:50}.z-\[1\]{z-index:1}.z-\[2\]{z-index:2}.z-\[3\]{z-index:3}.z-\[calc\(100-var\(--glass-toast-index\,var\(--toast-index\)\)\)\]{z-index:calc(100 - var(--glass-toast-index,var(--toast-index)))}.col-start-1{grid-column-start:1}.row-start-1{grid-row-start:1}.container{width:100%}@media (min-width:40rem){.container{max-width:40rem}}@media (min-width:48rem){.container{max-width:48rem}}@media (min-width:64rem){.container{max-width:64rem}}@media (min-width:80rem){.container{max-width:80rem}}@media (min-width:96rem){.container{max-width:96rem}}.-m-4{margin:calc(var(--spacing) * -4)}.m-0{margin:0}.m-auto{margin:auto}.-mx-1\.5{margin-inline:calc(var(--spacing) * -1.5)}.-mx-2{margin-inline:calc(var(--spacing) * -2)}.mx-0\.5{margin-inline:calc(var(--spacing) * .5)}.mx-2\.5{margin-inline:calc(var(--spacing) * 2.5)}.mx-3\.5{margin-inline:calc(var(--spacing) * 3.5)}.mx-4{margin-inline:calc(var(--spacing) * 4)}.my-0\.5{margin-block:calc(var(--spacing) * .5)}.my-1{margin-block:var(--spacing)}.-mt-2{margin-top:calc(var(--spacing) * -2)}.-mt-2\.5{margin-top:calc(var(--spacing) * -2.5)}.mt-1{margin-top:var(--spacing)}.mt-2\.5{margin-top:calc(var(--spacing) * 2.5)}.-mb-1{margin-bottom:calc(var(--spacing) * -1)}.-ml-2{margin-left:calc(var(--spacing) * -2)}.ml-auto{margin-left:auto}.box-content{box-sizing:content-box}.block{display:block}.contents{display:contents}.flex{display:flex}.grid{display:grid}.hidden{display:none}.inline{display:inline}.inline-flex{display:inline-flex}.size-1{width:var(--spacing);height:var(--spacing)}.size-2{width:calc(var(--spacing) * 2);height:calc(var(--spacing) * 2)}.size-2\.5{width:calc(var(--spacing) * 2.5);height:calc(var(--spacing) * 2.5)}.size-3{width:calc(var(--spacing) * 3);height:calc(var(--spacing) * 3)}.size-4{width:calc(var(--spacing) * 4);height:calc(var(--spacing) * 4)}.size-5{width:calc(var(--spacing) * 5);height:calc(var(--spacing) * 5)}.size-5\.5{width:calc(var(--spacing) * 5.5);height:calc(var(--spacing) * 5.5)}.size-6{width:calc(var(--spacing) * 6);height:calc(var(--spacing) * 6)}.size-7{width:calc(var(--spacing) * 7);height:calc(var(--spacing) * 7)}.size-8{width:calc(var(--spacing) * 8);height:calc(var(--spacing) * 8)}.size-9\!{width:calc(var(--spacing) * 9)!important;height:calc(var(--spacing) * 9)!important}.size-10{width:calc(var(--spacing) * 10);height:calc(var(--spacing) * 10)}.size-12{width:calc(var(--spacing) * 12);height:calc(var(--spacing) * 12)}.size-44{width:calc(var(--spacing) * 44);height:calc(var(--spacing) * 44)}.size-\[14px\]{width:14px;height:14px}.size-\[18px\]{width:18px;height:18px}.size-\[88px\]{width:88px;height:88px}.size-auto{width:auto;height:auto}.size-full{width:100%;height:100%}.size-px{width:1px;height:1px}.h-\(--toast-front-height\){height:var(--toast-front-height)}.h-0{height:0}.h-3\.5{height:calc(var(--spacing) * 3.5)}.h-4{height:calc(var(--spacing) * 4)}.h-5{height:calc(var(--spacing) * 5)}.h-7{height:calc(var(--spacing) * 7)}.h-8{height:calc(var(--spacing) * 8)}.h-10{height:calc(var(--spacing) * 10)}.h-11{height:calc(var(--spacing) * 11)}.h-12{height:calc(var(--spacing) * 12)}.h-14{height:calc(var(--spacing) * 14)}.h-16{height:calc(var(--spacing) * 16)}.h-24{height:calc(var(--spacing) * 24)}.h-\[22px\]{height:22px}.h-\[104px\]{height:104px}.h-\[calc\(var\(--glass-toast-open\)\*var\(--toast-height\)\+\(1-var\(--glass-toast-open\)\)\*var\(--toast-front-height\)\)\]{height:calc(var(--glass-toast-open) * var(--toast-height) + (1 - var(--glass-toast-open)) * var(--toast-front-height))}.h-fit{height:fit-content}.h-full{height:100%}.h-px{height:1px}.max-h-72{max-height:calc(var(--spacing) * 72)}.max-h-\[calc\(100\%-2rem\)\]{max-height:calc(100% - 2rem)}.max-h-\[calc\(100dvh-2rem\)\]{max-height:calc(100dvh - 2rem)}.max-h-\[min\(20rem\,60vh\)\]{max-height:min(20rem,60vh)}.min-h-0{min-height:0}.min-h-11{min-height:calc(var(--spacing) * 11)}.w-0{width:0}.w-8{width:calc(var(--spacing) * 8)}.w-10{width:calc(var(--spacing) * 10)}.w-12{width:calc(var(--spacing) * 12)}.w-16{width:calc(var(--spacing) * 16)}.w-64{width:calc(var(--spacing) * 64)}.w-72{width:calc(var(--spacing) * 72)}.w-80{width:calc(var(--spacing) * 80)}.w-96{width:calc(var(--spacing) * 96)}.w-\[88px\]{width:88px}.w-\[min\(20rem\,calc\(100\%-2rem\)\)\]{width:min(20rem,100% - 2rem)}.w-\[min\(22\.5rem\,calc\(100vw-2rem\)\)\]{width:min(22.5rem,100vw - 2rem)}.w-\[min\(28rem\,calc\(100\%-2rem\)\)\]{width:min(28rem,100% - 2rem)}.w-fit{width:fit-content}.w-full{width:100%}.w-full\!{width:100%!important}.w-max{width:max-content}.w-px{width:1px}.max-w-\[calc\(100vw-1rem\)\]{max-width:calc(100vw - 1rem)}.max-w-\[min\(25rem\,100cqw-5rem\)\]{max-width:min(25rem,100cqw - 5rem)}.max-w-full{max-width:100%}.max-w-md{max-width:var(--container-md)}.max-w-xl{max-width:var(--container-xl)}.min-w-0{min-width:0}.min-w-7{min-width:calc(var(--spacing) * 7)}.min-w-8{min-width:calc(var(--spacing) * 8)}.min-w-10{min-width:calc(var(--spacing) * 10)}.min-w-44{min-width:calc(var(--spacing) * 44)}.flex-1{flex:1}.shrink{flex-shrink:1}.shrink-0{flex-shrink:0}.grow{flex-grow:1}.origin-\(--transform-origin\){transform-origin:var(--transform-origin)}.origin-bottom{transform-origin:bottom}.origin-left{transform-origin:0}.-translate-y-1\/2{--tw-translate-y:calc(calc(1 / 2 * 100%) * -1);translate:var(--tw-translate-x) var(--tw-translate-y)}.translate-y-2{--tw-translate-y:calc(var(--spacing) * 2);translate:var(--tw-translate-x) var(--tw-translate-y)}.\[translate\:var\(--toast-swipe-x\,0px\)_calc\(var\(--y\)\+var\(--toast-swipe-y\,0px\)\)\]{translate:var(--toast-swipe-x,0px) calc(var(--y) + var(--toast-swipe-y,0px))}.scale-90{--tw-scale-x:90%;--tw-scale-y:90%;--tw-scale-z:90%;scale:var(--tw-scale-x) var(--tw-scale-y)}.scale-100{--tw-scale-x:100%;--tw-scale-y:100%;--tw-scale-z:100%;scale:var(--tw-scale-x) var(--tw-scale-y)}.\[scale\:calc\(1-\(1-var\(--glass-toast-open\)\)\*var\(--glass-toast-index\,var\(--toast-index\)\)\*0\.05\)\]{scale:calc(1 - (1 - var(--glass-toast-open)) * var(--glass-toast-index,var(--toast-index)) * .05)}.scale-\[\.4\]{scale:.4}.\[transform\:translateX\(-75\%\)\]{transform:translate(-75%)}.\[transform\:translateX\(75\%\)\]{transform:translate(75%)}.transform{transform:var(--tw-rotate-x, ) var(--tw-rotate-y, ) var(--tw-rotate-z, ) var(--tw-skew-x, ) var(--tw-skew-y, )}.transform\!{transform:var(--tw-rotate-x, ) var(--tw-rotate-y, ) var(--tw-rotate-z, ) var(--tw-skew-x, ) var(--tw-skew-y, )!important}.cursor-\[inherit\]{cursor:inherit}.cursor-grab{cursor:grab}.cursor-pointer{cursor:pointer}.cursor-text{cursor:text}.touch-pan-y{--tw-pan-y:pan-y;touch-action:var(--tw-pan-x, ) var(--tw-pan-y, ) var(--tw-pinch-zoom, )}.touch-none{touch-action:none}.resize{resize:both}.\[scrollbar-width\:none\]{scrollbar-width:none}.appearance-none{appearance:none}.flex-col{flex-direction:column}.flex-col-reverse{flex-direction:column-reverse}.flex-row-reverse{flex-direction:row-reverse}.flex-wrap-reverse{flex-wrap:wrap-reverse}.place-items-center{place-items:center}.items-center{align-items:center}.items-start{align-items:flex-start}.items-stretch{align-items:stretch}.justify-between{justify-content:space-between}.justify-center{justify-content:center}.justify-items-center{justify-items:center}.gap-0\!{gap:0!important}.gap-0\.5{gap:calc(var(--spacing) * .5)}.gap-1{gap:var(--spacing)}.gap-1\.5{gap:calc(var(--spacing) * 1.5)}.gap-2{gap:calc(var(--spacing) * 2)}.gap-2\.5{gap:calc(var(--spacing) * 2.5)}.gap-3{gap:calc(var(--spacing) * 3)}.gap-4{gap:calc(var(--spacing) * 4)}.gap-\[inherit\]{gap:inherit}.justify-self-start{justify-self:flex-start}.truncate{text-overflow:ellipsis;white-space:nowrap;overflow:hidden}.overflow-hidden{overflow:hidden}.overflow-visible{overflow:visible}.overflow-visible\!{overflow:visible!important}.overflow-x-auto{overflow-x:auto}.overflow-y-auto{overflow-y:auto}.overscroll-contain{overscroll-behavior:contain}.rounded{border-radius:.25rem}.rounded-2xl{border-radius:var(--radius-2xl)}.rounded-3xl{border-radius:var(--radius-3xl)}.rounded-\[5px\]{border-radius:5px}.rounded-\[14px\]{border-radius:14px}.rounded-\[16px\]{border-radius:16px}.rounded-\[18px\]{border-radius:18px}.rounded-\[20px\]{border-radius:20px}.rounded-\[22px\]{border-radius:22px}.rounded-\[24px\]{border-radius:24px}.rounded-\[26px\]{border-radius:26px}.rounded-\[28px\]{border-radius:28px}.rounded-\[38px\]{border-radius:38px}.rounded-\[inherit\]{border-radius:inherit}.rounded-full{border-radius:2147483647px}.rounded-lg{border-radius:var(--radius-lg)}.rounded-none{border-radius:0}.rounded-xl{border-radius:var(--radius-xl)}.rounded-t-2xl{border-top-left-radius:var(--radius-2xl);border-top-right-radius:var(--radius-2xl)}.border{border-style:var(--tw-border-style);border-width:1px}.border-0{border-style:var(--tw-border-style);border-width:0}.border-black\/8{border-color:#00000014}@supports (color:color-mix(in lab, red, red)){.border-black\/8{border-color:color-mix(in oklab, var(--color-black) 8%, transparent)}}.border-black\/10{border-color:#0000001a}@supports (color:color-mix(in lab, red, red)){.border-black\/10{border-color:color-mix(in oklab, var(--color-black) 10%, transparent)}}.border-transparent{border-color:#0000}.bg-\[\#0088ff\]{background-color:#08f}.bg-\[\#3291FF\]{background-color:#3291ff}.bg-\[\#CE2C3C1F\]{background-color:#ce2c3c1f}.bg-black\/\(--glass-dialog-dim\){background-color:#000}@supports (color:color-mix(in lab, red, red)){.bg-black\/\(--glass-dialog-dim\){background-color:color-mix(in oklab, var(--color-black) var(--glass-dialog-dim), transparent)}}.bg-black\/\[0\.05\]{background-color:#0000000d}@supports (color:color-mix(in lab, red, red)){.bg-black\/\[0\.05\]{background-color:color-mix(in oklab, var(--color-black) 5%, transparent)}}.bg-black\/\[0\.06\]{background-color:#0000000f}@supports (color:color-mix(in lab, red, red)){.bg-black\/\[0\.06\]{background-color:color-mix(in oklab, var(--color-black) 6%, transparent)}}.bg-blue-500{background-color:var(--color-blue-500)}.bg-blue-600{background-color:var(--color-blue-600)}.bg-current,.bg-current\/8{background-color:currentColor}@supports (color:color-mix(in lab, red, red)){.bg-current\/8{background-color:color-mix(in oklab, currentcolor 8%, transparent)}}.bg-current\/10{background-color:currentColor}@supports (color:color-mix(in lab, red, red)){.bg-current\/10{background-color:color-mix(in oklab, currentcolor 10%, transparent)}}.bg-current\/15{background-color:currentColor}@supports (color:color-mix(in lab, red, red)){.bg-current\/15{background-color:color-mix(in oklab, currentcolor 15%, transparent)}}.bg-neutral-900{background-color:var(--color-neutral-900)}.bg-neutral-900\/10{background-color:#1717171a}@supports (color:color-mix(in lab, red, red)){.bg-neutral-900\/10{background-color:color-mix(in oklab, var(--color-neutral-900) 10%, transparent)}}.bg-sky-500{background-color:var(--color-sky-500)}.bg-transparent{background-color:#0000}.bg-white{background-color:var(--color-white)}.bg-white\/\(--glass-accordion-tint\){background-color:#fff}@supports (color:color-mix(in lab, red, red)){.bg-white\/\(--glass-accordion-tint\){background-color:color-mix(in oklab, var(--color-white) var(--glass-accordion-tint), transparent)}}.bg-white\/\(--glass-card-tint\){background-color:#fff}@supports (color:color-mix(in lab, red, red)){.bg-white\/\(--glass-card-tint\){background-color:color-mix(in oklab, var(--color-white) var(--glass-card-tint), transparent)}}.bg-white\/\(--glass-toast-tint\){background-color:#fff}@supports (color:color-mix(in lab, red, red)){.bg-white\/\(--glass-toast-tint\){background-color:color-mix(in oklab, var(--color-white) var(--glass-toast-tint), transparent)}}.bg-white\/60{background-color:#fff9}@supports (color:color-mix(in lab, red, red)){.bg-white\/60{background-color:color-mix(in oklab, var(--color-white) 60%, transparent)}}.bg-white\/70{background-color:#ffffffb3}@supports (color:color-mix(in lab, red, red)){.bg-white\/70{background-color:color-mix(in oklab, var(--color-white) 70%, transparent)}}.\[mask-image\:linear-gradient\(to_right\,transparent\,\#000_18\%\,\#000_82\%\,transparent\)\]{-webkit-mask-image:linear-gradient(90deg,#0000,#000 18% 82%,#0000);mask-image:linear-gradient(90deg,#0000,#000 18% 82%,#0000)}.p-0{padding:0}.p-0\.5{padding:calc(var(--spacing) * .5)}.p-1{padding:var(--spacing)}.p-1\.5{padding:calc(var(--spacing) * 1.5)}.p-4{padding:calc(var(--spacing) * 4)}.p-5{padding:calc(var(--spacing) * 5)}.p-7{padding:calc(var(--spacing) * 7)}.px-0{padding-inline:0}.px-0\!{padding-inline:0!important}.px-1{padding-inline:var(--spacing)}.px-2{padding-inline:calc(var(--spacing) * 2)}.px-2\.5{padding-inline:calc(var(--spacing) * 2.5)}.px-2\.5\!{padding-inline:calc(var(--spacing) * 2.5)!important}.px-3{padding-inline:calc(var(--spacing) * 3)}.px-3\.5{padding-inline:calc(var(--spacing) * 3.5)}.px-3\.5\!{padding-inline:calc(var(--spacing) * 3.5)!important}.px-4{padding-inline:calc(var(--spacing) * 4)}.px-4\.5{padding-inline:calc(var(--spacing) * 4.5)}.px-5{padding-inline:calc(var(--spacing) * 5)}.px-6{padding-inline:calc(var(--spacing) * 6)}.px-8{padding-inline:calc(var(--spacing) * 8)}.px-\[22px\]{padding-inline:22px}.py-0\.5{padding-block:calc(var(--spacing) * .5)}.py-1\.5{padding-block:calc(var(--spacing) * 1.5)}.py-2\.5{padding-block:calc(var(--spacing) * 2.5)}.py-3{padding-block:calc(var(--spacing) * 3)}.py-6{padding-block:calc(var(--spacing) * 6)}.ps-3\.5{padding-inline-start:calc(var(--spacing) * 3.5)}.ps-\[var\(--glass-gap\,0\.5em\)\]{padding-inline-start:var(--glass-gap,.5em)}.pe-8{padding-inline-end:calc(var(--spacing) * 8)}.pt-2{padding-top:calc(var(--spacing) * 2)}.pt-2\.5{padding-top:calc(var(--spacing) * 2.5)}.pt-\[23px\]{padding-top:23px}.pr-1{padding-right:var(--spacing)}.pr-1\.5{padding-right:calc(var(--spacing) * 1.5)}.pr-2\.5{padding-right:calc(var(--spacing) * 2.5)}.pr-3{padding-right:calc(var(--spacing) * 3)}.pr-4{padding-right:calc(var(--spacing) * 4)}.pb-1{padding-bottom:var(--spacing)}.pb-2\.5{padding-bottom:calc(var(--spacing) * 2.5)}.pb-3\.5{padding-bottom:calc(var(--spacing) * 3.5)}.pl-1\.5{padding-left:calc(var(--spacing) * 1.5)}.pl-2{padding-left:calc(var(--spacing) * 2)}.pl-2\.5{padding-left:calc(var(--spacing) * 2.5)}.pl-4{padding-left:calc(var(--spacing) * 4)}.pl-5{padding-left:calc(var(--spacing) * 5)}.pl-6{padding-left:calc(var(--spacing) * 6)}.text-center{text-align:center}.text-left{text-align:left}.text-base{font-size:var(--text-base);line-height:var(--tw-leading,var(--text-base--line-height))}.text-lg{font-size:var(--text-lg);line-height:var(--tw-leading,var(--text-lg--line-height))}.text-sm{font-size:var(--text-sm);line-height:var(--tw-leading,var(--text-sm--line-height))}.text-xs{font-size:var(--text-xs);line-height:var(--tw-leading,var(--text-xs--line-height))}.text-\[11px\]{font-size:11px}.text-\[12px\]{font-size:12px}.text-\[13px\]{font-size:13px}.text-\[15px\]{font-size:15px}.text-\[16px\]{font-size:16px}.text-\[17px\]{font-size:17px}.text-\[20px\]{font-size:20px}.leading-4{--tw-leading:calc(var(--spacing) * 4);line-height:calc(var(--spacing) * 4)}.leading-5{--tw-leading:calc(var(--spacing) * 5);line-height:calc(var(--spacing) * 5)}.leading-\[22px\]{--tw-leading:22px;line-height:22px}.leading-none{--tw-leading:1;line-height:1}.leading-relaxed{--tw-leading:var(--leading-relaxed);line-height:var(--leading-relaxed)}.leading-snug{--tw-leading:var(--leading-snug);line-height:var(--leading-snug)}.font-medium{--tw-font-weight:var(--font-weight-medium);font-weight:var(--font-weight-medium)}.font-normal{--tw-font-weight:var(--font-weight-normal);font-weight:var(--font-weight-normal)}.font-semibold{--tw-font-weight:var(--font-weight-semibold);font-weight:var(--font-weight-semibold)}.tracking-\[-0\.01em\]{--tw-tracking:-.01em;letter-spacing:-.01em}.tracking-\[0\.02em\]{--tw-tracking:.02em;letter-spacing:.02em}.tracking-tight{--tw-tracking:var(--tracking-tight);letter-spacing:var(--tracking-tight)}.tracking-wide{--tw-tracking:var(--tracking-wide);letter-spacing:var(--tracking-wide)}.text-pretty{text-wrap:pretty}.whitespace-nowrap{white-space:nowrap}.whitespace-pre{white-space:pre}.text-\[\#A12D39\]{color:#a12d39}.text-\[\#ff383c\]{color:#ff383c}.text-\[color\:var\(--glass-slide-ink\)\]{color:var(--glass-slide-ink)}.text-black{color:var(--color-black)}.text-current\/50{color:currentColor}@supports (color:color-mix(in lab, red, red)){.text-current\/50{color:color-mix(in oklab, currentcolor 50%, transparent)}}.text-current\/70{color:currentColor}@supports (color:color-mix(in lab, red, red)){.text-current\/70{color:color-mix(in oklab, currentcolor 70%, transparent)}}.text-inherit{color:inherit}.text-neutral-500{color:var(--color-neutral-500)}.text-neutral-600{color:var(--color-neutral-600)}.text-neutral-900{color:var(--color-neutral-900)}.text-red-600{color:var(--color-red-600)}.text-transparent{color:#0000}.text-white{color:var(--color-white)}.capitalize{text-transform:capitalize}.lowercase{text-transform:lowercase}.uppercase{text-transform:uppercase}.tabular-nums{--tw-numeric-spacing:tabular-nums;font-variant-numeric:var(--tw-ordinal, ) var(--tw-slashed-zero, ) var(--tw-numeric-figure, ) var(--tw-numeric-spacing, ) var(--tw-numeric-fraction, )}.caret-transparent{caret-color:#0000}.opacity-0{opacity:0}.opacity-20{opacity:.2}.opacity-50{opacity:.5}.opacity-55{opacity:.55}.opacity-60{opacity:.6}.opacity-70{opacity:.7}.opacity-100{opacity:1}.shadow{--tw-shadow:0 1px 3px 0 var(--tw-shadow-color,#0000001a), 0 1px 2px -1px var(--tw-shadow-color,#0000001a);box-shadow:var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow)}.shadow-\[0_0_0_0\.5px_rgb\(0_0_0\/0\.12\)\,0_2px_6px_rgb\(0_0_0\/0\.12\)\]{--tw-shadow:0 0 0 .5px var(--tw-shadow-color,#0000001f), 0 2px 6px var(--tw-shadow-color,#0000001f);box-shadow:var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow)}.shadow-\[0_1px_2px_rgb\(0_0_0\/0\.05\)\]{--tw-shadow:0 1px 2px var(--tw-shadow-color,#0000000d);box-shadow:var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow)}.shadow-\[0_1px_2px_rgb\(0_0_0\/0\.14\)\,0_3px_8px_rgb\(0_0_0\/0\.12\)\]{--tw-shadow:0 1px 2px var(--tw-shadow-color,#00000024), 0 3px 8px var(--tw-shadow-color,#0000001f);box-shadow:var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow)}.shadow-\[0_10px_30px_rgb\(0_0_0\/0\.1\)\]{--tw-shadow:0 10px 30px var(--tw-shadow-color,#0000001a);box-shadow:var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow)}.shadow-\[0_28px_70px_rgb\(0_0_0\/0\.16\)\]{--tw-shadow:0 28px 70px var(--tw-shadow-color,#00000029);box-shadow:var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow)}.shadow-sm{--tw-shadow:0 1px 3px 0 var(--tw-shadow-color,#0000001a), 0 1px 2px -1px var(--tw-shadow-color,#0000001a);box-shadow:var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow)}.ring,.ring-1{--tw-ring-shadow:var(--tw-ring-inset, ) 0 0 0 calc(1px + var(--tw-ring-offset-width)) var(--tw-ring-color,currentcolor);box-shadow:var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow)}.ring-black\/8{--tw-ring-color:#00000014}@supports (color:color-mix(in lab, red, red)){.ring-black\/8{--tw-ring-color:color-mix(in oklab, var(--color-black) 8%, transparent)}}.outline{outline-style:var(--tw-outline-style);outline-width:1px}.blur{--tw-blur:blur(8px);filter:var(--tw-blur, ) var(--tw-brightness, ) var(--tw-contrast, ) var(--tw-grayscale, ) var(--tw-hue-rotate, ) var(--tw-invert, ) var(--tw-saturate, ) var(--tw-sepia, ) var(--tw-drop-shadow, )}.blur-\[6px\]{--tw-blur:blur(6px);filter:var(--tw-blur, ) var(--tw-brightness, ) var(--tw-contrast, ) var(--tw-grayscale, ) var(--tw-hue-rotate, ) var(--tw-invert, ) var(--tw-saturate, ) var(--tw-sepia, ) var(--tw-drop-shadow, )}.blur-none{--tw-blur: ;filter:var(--tw-blur, ) var(--tw-brightness, ) var(--tw-contrast, ) var(--tw-grayscale, ) var(--tw-hue-rotate, ) var(--tw-invert, ) var(--tw-saturate, ) var(--tw-sepia, ) var(--tw-drop-shadow, )}.filter{filter:var(--tw-blur, ) var(--tw-brightness, ) var(--tw-contrast, ) var(--tw-grayscale, ) var(--tw-hue-rotate, ) var(--tw-invert, ) var(--tw-saturate, ) var(--tw-sepia, ) var(--tw-drop-shadow, )}.filter\!{filter:var(--tw-blur, ) var(--tw-brightness, ) var(--tw-contrast, ) var(--tw-grayscale, ) var(--tw-hue-rotate, ) var(--tw-invert, ) var(--tw-saturate, ) var(--tw-sepia, ) var(--tw-drop-shadow, )!important}.backdrop-blur-\(--glass-accordion-blur\){--tw-backdrop-blur:blur(var(--glass-accordion-blur));-webkit-backdrop-filter:var(--tw-backdrop-blur, ) var(--tw-backdrop-brightness, ) var(--tw-backdrop-contrast, ) var(--tw-backdrop-grayscale, ) var(--tw-backdrop-hue-rotate, ) var(--tw-backdrop-invert, ) var(--tw-backdrop-opacity, ) var(--tw-backdrop-saturate, ) var(--tw-backdrop-sepia, );backdrop-filter:var(--tw-backdrop-blur, ) var(--tw-backdrop-brightness, ) var(--tw-backdrop-contrast, ) var(--tw-backdrop-grayscale, ) var(--tw-backdrop-hue-rotate, ) var(--tw-backdrop-invert, ) var(--tw-backdrop-opacity, ) var(--tw-backdrop-saturate, ) var(--tw-backdrop-sepia, )}.backdrop-blur-\(--glass-card-blur\){--tw-backdrop-blur:blur(var(--glass-card-blur));-webkit-backdrop-filter:var(--tw-backdrop-blur, ) var(--tw-backdrop-brightness, ) var(--tw-backdrop-contrast, ) var(--tw-backdrop-grayscale, ) var(--tw-backdrop-hue-rotate, ) var(--tw-backdrop-invert, ) var(--tw-backdrop-opacity, ) var(--tw-backdrop-saturate, ) var(--tw-backdrop-sepia, );backdrop-filter:var(--tw-backdrop-blur, ) var(--tw-backdrop-brightness, ) var(--tw-backdrop-contrast, ) var(--tw-backdrop-grayscale, ) var(--tw-backdrop-hue-rotate, ) var(--tw-backdrop-invert, ) var(--tw-backdrop-opacity, ) var(--tw-backdrop-saturate, ) var(--tw-backdrop-sepia, )}.backdrop-blur-\(--glass-toast-blur\){--tw-backdrop-blur:blur(var(--glass-toast-blur));-webkit-backdrop-filter:var(--tw-backdrop-blur, ) var(--tw-backdrop-brightness, ) var(--tw-backdrop-contrast, ) var(--tw-backdrop-grayscale, ) var(--tw-backdrop-hue-rotate, ) var(--tw-backdrop-invert, ) var(--tw-backdrop-opacity, ) var(--tw-backdrop-saturate, ) var(--tw-backdrop-sepia, );backdrop-filter:var(--tw-backdrop-blur, ) var(--tw-backdrop-brightness, ) var(--tw-backdrop-contrast, ) var(--tw-backdrop-grayscale, ) var(--tw-backdrop-hue-rotate, ) var(--tw-backdrop-invert, ) var(--tw-backdrop-opacity, ) var(--tw-backdrop-saturate, ) var(--tw-backdrop-sepia, )}.backdrop-blur-\[3px\]{--tw-backdrop-blur:blur(3px);-webkit-backdrop-filter:var(--tw-backdrop-blur, ) var(--tw-backdrop-brightness, ) var(--tw-backdrop-contrast, ) var(--tw-backdrop-grayscale, ) var(--tw-backdrop-hue-rotate, ) var(--tw-backdrop-invert, ) var(--tw-backdrop-opacity, ) var(--tw-backdrop-saturate, ) var(--tw-backdrop-sepia, );backdrop-filter:var(--tw-backdrop-blur, ) var(--tw-backdrop-brightness, ) var(--tw-backdrop-contrast, ) var(--tw-backdrop-grayscale, ) var(--tw-backdrop-hue-rotate, ) var(--tw-backdrop-invert, ) var(--tw-backdrop-opacity, ) var(--tw-backdrop-saturate, ) var(--tw-backdrop-sepia, )}.backdrop-blur-md{--tw-backdrop-blur:blur(var(--blur-md));-webkit-backdrop-filter:var(--tw-backdrop-blur, ) var(--tw-backdrop-brightness, ) var(--tw-backdrop-contrast, ) var(--tw-backdrop-grayscale, ) var(--tw-backdrop-hue-rotate, ) var(--tw-backdrop-invert, ) var(--tw-backdrop-opacity, ) var(--tw-backdrop-saturate, ) var(--tw-backdrop-sepia, );backdrop-filter:var(--tw-backdrop-blur, ) var(--tw-backdrop-brightness, ) var(--tw-backdrop-contrast, ) var(--tw-backdrop-grayscale, ) var(--tw-backdrop-hue-rotate, ) var(--tw-backdrop-invert, ) var(--tw-backdrop-opacity, ) var(--tw-backdrop-saturate, ) var(--tw-backdrop-sepia, )}.backdrop-saturate-150{--tw-backdrop-saturate:saturate(150%);-webkit-backdrop-filter:var(--tw-backdrop-blur, ) var(--tw-backdrop-brightness, ) var(--tw-backdrop-contrast, ) var(--tw-backdrop-grayscale, ) var(--tw-backdrop-hue-rotate, ) var(--tw-backdrop-invert, ) var(--tw-backdrop-opacity, ) var(--tw-backdrop-saturate, ) var(--tw-backdrop-sepia, );backdrop-filter:var(--tw-backdrop-blur, ) var(--tw-backdrop-brightness, ) var(--tw-backdrop-contrast, ) var(--tw-backdrop-grayscale, ) var(--tw-backdrop-hue-rotate, ) var(--tw-backdrop-invert, ) var(--tw-backdrop-opacity, ) var(--tw-backdrop-saturate, ) var(--tw-backdrop-sepia, )}.backdrop-filter{-webkit-backdrop-filter:var(--tw-backdrop-blur, ) var(--tw-backdrop-brightness, ) var(--tw-backdrop-contrast, ) var(--tw-backdrop-grayscale, ) var(--tw-backdrop-hue-rotate, ) var(--tw-backdrop-invert, ) var(--tw-backdrop-opacity, ) var(--tw-backdrop-saturate, ) var(--tw-backdrop-sepia, );backdrop-filter:var(--tw-backdrop-blur, ) var(--tw-backdrop-brightness, ) var(--tw-backdrop-contrast, ) var(--tw-backdrop-grayscale, ) var(--tw-backdrop-hue-rotate, ) var(--tw-backdrop-invert, ) var(--tw-backdrop-opacity, ) var(--tw-backdrop-saturate, ) var(--tw-backdrop-sepia, )}.transition{transition-property:color,background-color,border-color,outline-color,text-decoration-color,fill,stroke,--tw-gradient-from,--tw-gradient-via,--tw-gradient-to,opacity,box-shadow,transform,translate,scale,rotate,filter,-webkit-backdrop-filter,backdrop-filter,display,content-visibility,overlay,pointer-events;transition-timing-function:var(--tw-ease,var(--default-transition-timing-function));transition-duration:var(--tw-duration,var(--default-transition-duration))}.transition-\[background-color\,scale\,opacity\]{transition-property:background-color,scale,opacity;transition-timing-function:var(--tw-ease,var(--default-transition-timing-function));transition-duration:var(--tw-duration,var(--default-transition-duration))}.transition-\[background-color\,scale\]{transition-property:background-color,scale;transition-timing-function:var(--tw-ease,var(--default-transition-timing-function));transition-duration:var(--tw-duration,var(--default-transition-duration))}.transition-\[color\,background-color\,transform\]{transition-property:color,background-color,transform;transition-timing-function:var(--tw-ease,var(--default-transition-timing-function));transition-duration:var(--tw-duration,var(--default-transition-duration))}.transition-\[filter\]{transition-property:filter;transition-timing-function:var(--tw-ease,var(--default-transition-timing-function));transition-duration:var(--tw-duration,var(--default-transition-duration))}.transition-\[opacity\,filter\]{transition-property:opacity,filter;transition-timing-function:var(--tw-ease,var(--default-transition-timing-function));transition-duration:var(--tw-duration,var(--default-transition-duration))}.transition-\[opacity\,scale\,filter\]{transition-property:opacity,scale,filter;transition-timing-function:var(--tw-ease,var(--default-transition-timing-function));transition-duration:var(--tw-duration,var(--default-transition-duration))}.transition-\[opacity\,scale\,visibility\]{transition-property:opacity,scale,visibility;transition-timing-function:var(--tw-ease,var(--default-transition-timing-function));transition-duration:var(--tw-duration,var(--default-transition-duration))}.transition-\[opacity\,scale\]{transition-property:opacity,scale;transition-timing-function:var(--tw-ease,var(--default-transition-timing-function));transition-duration:var(--tw-duration,var(--default-transition-duration))}.transition-\[opacity\,translate\]{transition-property:opacity,translate;transition-timing-function:var(--tw-ease,var(--default-transition-timing-function));transition-duration:var(--tw-duration,var(--default-transition-duration))}.transition-\[padding\]{transition-property:padding;transition-timing-function:var(--tw-ease,var(--default-transition-timing-function));transition-duration:var(--tw-duration,var(--default-transition-duration))}.transition-\[translate\]{transition-property:translate;transition-timing-function:var(--tw-ease,var(--default-transition-timing-function));transition-duration:var(--tw-duration,var(--default-transition-duration))}.transition-\[visibility\]{transition-property:visibility;transition-timing-function:var(--tw-ease,var(--default-transition-timing-function));transition-duration:var(--tw-duration,var(--default-transition-duration))}.transition-\[width\,opacity\]{transition-property:width,opacity;transition-timing-function:var(--tw-ease,var(--default-transition-timing-function));transition-duration:var(--tw-duration,var(--default-transition-duration))}.transition-\[width\]{transition-property:width;transition-timing-function:var(--tw-ease,var(--default-transition-timing-function));transition-duration:var(--tw-duration,var(--default-transition-duration))}.transition-colors{transition-property:color,background-color,border-color,outline-color,text-decoration-color,fill,stroke,--tw-gradient-from,--tw-gradient-via,--tw-gradient-to;transition-timing-function:var(--tw-ease,var(--default-transition-timing-function));transition-duration:var(--tw-duration,var(--default-transition-duration))}.transition-opacity{transition-property:opacity;transition-timing-function:var(--tw-ease,var(--default-transition-timing-function));transition-duration:var(--tw-duration,var(--default-transition-duration))}.transition-transform{transition-property:transform,translate,scale,rotate;transition-timing-function:var(--tw-ease,var(--default-transition-timing-function));transition-duration:var(--tw-duration,var(--default-transition-duration))}.delay-100{transition-delay:.1s}.delay-150{transition-delay:.15s}.delay-\[150ms\,150ms\,0s\]{transition-delay:.15s,.15s,0s}.delay-\[200ms\,200ms\,0s\]{transition-delay:.2s,.2s,0s}.duration-150{--tw-duration:.15s;transition-duration:.15s}.duration-200{--tw-duration:.2s;transition-duration:.2s}.duration-300{--tw-duration:.3s;transition-duration:.3s}.duration-400{--tw-duration:.4s;transition-duration:.4s}.duration-700{--tw-duration:.7s;transition-duration:.7s}.duration-\[150ms\,150ms\,0s\]{--tw-duration:.15s,.15s,0s;transition-duration:.15s,.15s,0s}.duration-\[250ms\]{--tw-duration:.25s;transition-duration:.25s}.duration-\[300ms\,300ms\,0s\]{--tw-duration:.3s,.3s,0s;transition-duration:.3s,.3s,0s}.duration-\[320ms\]{--tw-duration:.32s;transition-duration:.32s}.duration-\[400ms\]{--tw-duration:.4s;transition-duration:.4s}.duration-\[450ms\]{--tw-duration:.45s;transition-duration:.45s}.ease-\[cubic-bezier\(\.2\,\.8\,\.2\,1\)\]{--tw-ease:cubic-bezier(.2,.8,.2,1);transition-timing-function:cubic-bezier(.2,.8,.2,1)}.ease-\[cubic-bezier\(0\.4\,0\,0\.6\,1\)\]{--tw-ease:cubic-bezier(.4,0,.6,1);transition-timing-function:cubic-bezier(.4,0,.6,1)}.ease-\[cubic-bezier\(0\.22\,1\,0\.36\,1\)\]{--tw-ease:cubic-bezier(.22,1,.36,1);transition-timing-function:cubic-bezier(.22,1,.36,1)}.ease-\[cubic-bezier\(0\.23\,1\,0\.32\,1\)\]{--tw-ease:cubic-bezier(.23,1,.32,1);transition-timing-function:cubic-bezier(.23,1,.32,1)}.ease-in-out{--tw-ease:var(--ease-in-out);transition-timing-function:var(--ease-in-out)}.ease-out{--tw-ease:var(--ease-out);transition-timing-function:var(--ease-out)}.will-change-transform{will-change:transform}.\[contain\:layout\]{contain:layout}.outline-none{--tw-outline-style:none;outline-style:none}.outline-none\!{--tw-outline-style:none!important;outline-style:none!important}.select-none{-webkit-user-select:none;user-select:none}.\[--glass-toast-after\:max\(0\,var\(--glass-toast-count\,var\(--toast-count\)\)-1-var\(--glass-toast-index\,var\(--toast-index\)\)\)\]{--glass-toast-after:max(0, var(--glass-toast-count,var(--toast-count)) - 1 - var(--glass-toast-index,var(--toast-index)))}.\[--y\:calc\(-1\*\(var\(--glass-toast-open\)\*\(var\(--glass-toast-stack\,var\(--toast-stack-height\)\)-var\(--glass-toast-offset\,var\(--toast-offset\)\)-var\(--toast-height\,0px\)\+var\(--glass-toast-after\)\*var\(--glass-toast-gap\)\)\+\(1-var\(--glass-toast-open\)\)\*var\(--glass-toast-after\)\*10px\)\)\]{--y:calc(-1 * (var(--glass-toast-open) * (var(--glass-toast-stack,var(--toast-stack-height)) - var(--glass-toast-offset,var(--toast-offset)) - var(--toast-height,0px) + var(--glass-toast-after) * var(--glass-toast-gap)) + (1 - var(--glass-toast-open)) * var(--glass-toast-after) * 10px))}.\[--y\:calc\(var\(--glass-toast-open\)\*\(var\(--glass-toast-offset\,var\(--toast-offset\)\)\+var\(--glass-toast-index\,var\(--toast-index\)\)\*var\(--glass-toast-gap\)\+var\(--glass-toast-head\)\)\+\(1-var\(--glass-toast-open\)\)\*var\(--glass-toast-index\,var\(--toast-index\)\)\*10px\)\]{--y:calc(var(--glass-toast-open) * (var(--glass-toast-offset,var(--toast-offset)) + var(--glass-toast-index,var(--toast-index)) * var(--glass-toast-gap) + var(--glass-toast-head)) + (1 - var(--glass-toast-open)) * var(--glass-toast-index,var(--toast-index)) * 10px)}.\[-webkit-tap-highlight-color\:transparent\]{-webkit-tap-highlight-color:transparent}.\[grid-area\:1\/1\]{grid-area:1/1}.\[interpolate-size\:numeric-only\]{interpolate-size:numeric-only}.\[position-try-fallbacks\:none\]\!{position-try-fallbacks:none!important}.\[transition\:opacity_\.2s_ease-out\,scale_\.6s_linear\(0\,0\.094\,0\.303\,0\.54\,0\.752\,0\.914\,1\.02\,1\.076\,1\.094\,1\.089\,1\.07\,1\.048\,1\.027\,1\.011\,1\,0\.993\,0\.991\,0\.991\,0\.993\,0\.995\,1\)\]{transition:opacity .2s ease-out,scale .6s linear(0,.094,.303,.54,.752,.914,1.02,1.076,1.094,1.089,1.07,1.048,1.027,1.011,1,.993,.991,.991,.993,.995,1)}.\[transition\:translate_\.45s_cubic-bezier\(\.22\,1\,\.36\,1\)\,scale_\.45s_cubic-bezier\(\.22\,1\,\.36\,1\)\,height_\.45s_cubic-bezier\(\.22\,1\,\.36\,1\)\,opacity_\.25s_ease-out\]{transition:translate .45s cubic-bezier(.22,1,.36,1),scale .45s cubic-bezier(.22,1,.36,1),height .45s cubic-bezier(.22,1,.36,1),opacity .25s ease-out}:is(.\*\:grow>*){flex-grow:1}:is(.\*\:basis-\[calc\(50\%-5px\)\]>*){flex-basis:calc(50% - 5px)}@media (hover:hover){:is(:where(.group\/toast):hover .group-hover\/toast\:opacity-100){opacity:1}}:is(:where(.group\/toast):focus-visible .group-focus-visible\/toast\:opacity-100),:is(:where(.group\/toast):has(:focus-visible) .group-has-\[\:focus-visible\]\/toast\:opacity-100){opacity:1}:is(:where(.group\/toaster):has([data-glass-toast][data-glass-tone=dark]) .group-has-\[\[data-glass-toast\]\[data-glass-tone\=dark\]\]\/toaster\:text-white){color:var(--color-white)}:is(:where(.group\/toaster):has([data-glass-toast][data-glass-tone=light]) .group-has-\[\[data-glass-toast\]\[data-glass-tone\=light\]\]\/toaster\:text-neutral-900){color:var(--color-neutral-900)}:is(:where(.group\/trigger)[aria-expanded=true] .group-aria-expanded\/trigger\:rotate-180){rotate:180deg}:is(:where(.group\/panel)[data-closed] .group-data-\[closed\]\/panel\:translate-y-4){--tw-translate-y:calc(var(--spacing) * 4);translate:var(--tw-translate-x) var(--tw-translate-y)}:is(:where(.group\/panel)[data-closed] .group-data-\[closed\]\/panel\:opacity-0){opacity:0}:is(:where(.group\/panel)[data-closed] .group-data-\[closed\]\/panel\:blur-\[2px\]){--tw-blur:blur(2px);filter:var(--tw-blur, ) var(--tw-brightness, ) var(--tw-contrast, ) var(--tw-grayscale, ) var(--tw-hue-rotate, ) var(--tw-invert, ) var(--tw-saturate, ) var(--tw-sepia, ) var(--tw-drop-shadow, )}:is(:where(.group\/panel)[data-closed] .group-data-\[closed\]\/panel\:delay-0){transition-delay:0s}:is(:where(.group\/panel)[data-closed] .group-data-\[closed\]\/panel\:duration-150){--tw-duration:.15s;transition-duration:.15s}:is(:where(.group\/panel)[data-closed] .group-data-\[closed\]\/panel\:duration-\[120ms\]){--tw-duration:.12s;transition-duration:.12s}:is(:where(.group\/toast)[data-ending-style] .group-data-\[ending-style\]\/toast\:invisible\!){visibility:hidden!important}:is(:where(.group\/glass)[data-glass-tone=dark] .group-data-\[glass-tone\=dark\]\/glass\:bg-\[\#0091ff\]){background-color:#0091ff}:is(:where(.group\/glass)[data-glass-tone=dark] .group-data-\[glass-tone\=dark\]\/glass\:bg-white){background-color:var(--color-white)}:is(:where(.group\/glass)[data-glass-tone=dark] .group-data-\[glass-tone\=dark\]\/glass\:bg-white\/10){background-color:#ffffff1a}@supports (color:color-mix(in lab, red, red)){:is(:where(.group\/glass)[data-glass-tone=dark] .group-data-\[glass-tone\=dark\]\/glass\:bg-white\/10){background-color:color-mix(in oklab, var(--color-white) 10%, transparent)}}:is(:where(.group\/glass)[data-glass-tone=dark] .group-data-\[glass-tone\=dark\]\/glass\:text-\[\#ff4245\]){color:#ff4245}:is(:where(.group\/glass)[data-glass-tone=dark] .group-data-\[glass-tone\=dark\]\/glass\:text-neutral-900){color:var(--color-neutral-900)}:is(:where(.group\/toast)[data-glass-tone=dark] .group-data-\[glass-tone\=dark\]\/toast\:bg-neutral-800){background-color:var(--color-neutral-800)}:is(:where(.group\/toast)[data-glass-tone=dark] .group-data-\[glass-tone\=dark\]\/toast\:text-neutral-300){color:var(--color-neutral-300)}:is(:where(.group\/toast)[data-glass-tone=dark] .group-data-\[glass-tone\=dark\]\/toast\:shadow-\[0_0_0_0\.5px_rgb\(255_255_255\/0\.2\)\,0_2px_6px_rgb\(0_0_0\/0\.3\)\]){--tw-shadow:0 0 0 .5px var(--tw-shadow-color,#fff3), 0 2px 6px var(--tw-shadow-color,#0000004d);box-shadow:var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow)}:is(:where(.group\/item)[data-open] .group-data-\[open\]\/item\:invisible){visibility:hidden}:is(:where(.group\/item)[data-open] .group-data-\[open\]\/item\:absolute){position:absolute}:is(:where(.group\/item)[data-open] .group-data-\[open\]\/item\:start-0){inset-inline-start:calc(var(--spacing) * 0)}:is(:where(.group\/item)[data-open] .group-data-\[open\]\/item\:top-0){top:0}:is(:where(.group\/item)[data-open] .group-data-\[open\]\/item\:scale-90){--tw-scale-x:90%;--tw-scale-y:90%;--tw-scale-z:90%;scale:var(--tw-scale-x) var(--tw-scale-y)}:is(:where(.group\/item)[data-open] .group-data-\[open\]\/item\:opacity-0){opacity:0}:is(:where(.group\/item)[data-open] .group-data-\[open\]\/item\:delay-\[0s\,0s\,150ms\]){transition-delay:0s,0s,.15s}:is(:where(.group\/item)[data-open] .group-data-\[open\]\/item\:duration-\[150ms\,150ms\,0s\]){--tw-duration:.15s,.15s,0s;transition-duration:.15s,.15s,0s}:is(:where(.group\/panel)[data-starting-style] .group-data-\[starting-style\]\/panel\:translate-y-4){--tw-translate-y:calc(var(--spacing) * 4);translate:var(--tw-translate-x) var(--tw-translate-y)}:is(:where(.group\/panel)[data-starting-style] .group-data-\[starting-style\]\/panel\:opacity-0){opacity:0}:is(:where(.group\/panel)[data-starting-style] .group-data-\[starting-style\]\/panel\:blur-\[2px\]){--tw-blur:blur(2px);filter:var(--tw-blur, ) var(--tw-brightness, ) var(--tw-contrast, ) var(--tw-grayscale, ) var(--tw-hue-rotate, ) var(--tw-invert, ) var(--tw-saturate, ) var(--tw-sepia, ) var(--tw-drop-shadow, )}:is(:where(.group\/toast)[data-type=error] .group-data-\[type\=error\]\/toast\:block),:is(:where(.group\/toast)[data-type=info] .group-data-\[type\=info\]\/toast\:block),:is(:where(.group\/toast)[data-type=loading] .group-data-\[type\=loading\]\/toast\:block),:is(:where(.group\/toast)[data-type=success] .group-data-\[type\=success\]\/toast\:block),:is(:where(.group\/toast)[data-type=warning] .group-data-\[type\=warning\]\/toast\:block){display:block}:is(:where(.group\/toast):not([data-front]) .group-\[\:not\(\[data-front\]\)\]\/toast\:\[visibility\:var\(--glass-toast-behind\)\]){visibility:var(--glass-toast-behind)}:is(:where(.group\/toast):not([data-front]) .group-\[\:not\(\[data-front\]\)\]\/toast\:opacity-\(--glass-toast-open\)){opacity:var(--glass-toast-open)}:is(:where(.group\/toast):not([data-front]) .group-\[\:not\(\[data-front\]\)\]\/toast\:\[transition-delay\:calc\(\(1-var\(--glass-toast-open\)\)\*300ms\)\]){transition-delay:calc((1 - var(--glass-toast-open)) * .3s)}.selection\:bg-transparent ::selection{background-color:#0000}.selection\:bg-transparent::selection{background-color:#0000}.placeholder\:font-normal::placeholder{--tw-font-weight:var(--font-weight-normal);font-weight:var(--font-weight-normal)}.placeholder\:text-current\/50::placeholder{color:currentColor}@supports (color:color-mix(in lab, red, red)){.placeholder\:text-current\/50::placeholder{color:color-mix(in oklab, currentcolor 50%, transparent)}}.placeholder\:text-transparent::placeholder{color:#0000}.after\:absolute:after{content:var(--tw-content);position:absolute}.after\:-inset-1:after{content:var(--tw-content);inset:calc(var(--spacing) * -1)}.first\:rounded-t-\[18px\]:first-child{border-top-left-radius:18px;border-top-right-radius:18px}.last\:rounded-b-\[18px\]:last-child{border-bottom-right-radius:18px;border-bottom-left-radius:18px}@media (hover:hover){.hover\:bg-current\/15:hover{background-color:currentColor}@supports (color:color-mix(in lab, red, red)){.hover\:bg-current\/15:hover{background-color:color-mix(in oklab, currentcolor 15%, transparent)}}.hover\:bg-neutral-800:hover{background-color:var(--color-neutral-800)}.hover\:bg-neutral-900\/15:hover{background-color:#17171726}@supports (color:color-mix(in lab, red, red)){.hover\:bg-neutral-900\/15:hover{background-color:color-mix(in oklab, var(--color-neutral-900) 15%, transparent)}}.hover\:text-neutral-900:hover{color:var(--color-neutral-900)}.hover\:underline:hover{text-decoration-line:underline}.hover\:opacity-100:hover{opacity:1}.hover\:brightness-95:hover{--tw-brightness:brightness(95%);filter:var(--tw-blur, ) var(--tw-brightness, ) var(--tw-contrast, ) var(--tw-grayscale, ) var(--tw-hue-rotate, ) var(--tw-invert, ) var(--tw-saturate, ) var(--tw-sepia, ) var(--tw-drop-shadow, )}:is(:where(.group\/glass)[data-glass-tone=dark] .group-data-\[glass-tone\=dark\]\/glass\:hover\:bg-neutral-200):hover{background-color:var(--color-neutral-200)}:is(:where(.group\/glass)[data-glass-tone=dark] .group-data-\[glass-tone\=dark\]\/glass\:hover\:bg-white\/15):hover{background-color:#ffffff26}@supports (color:color-mix(in lab, red, red)){:is(:where(.group\/glass)[data-glass-tone=dark] .group-data-\[glass-tone\=dark\]\/glass\:hover\:bg-white\/15):hover{background-color:color-mix(in oklab, var(--color-white) 15%, transparent)}}:is(:where(.group\/glass)[data-glass-tone=dark] .group-data-\[glass-tone\=dark\]\/glass\:hover\:brightness-110):hover{--tw-brightness:brightness(110%);filter:var(--tw-blur, ) var(--tw-brightness, ) var(--tw-contrast, ) var(--tw-grayscale, ) var(--tw-hue-rotate, ) var(--tw-invert, ) var(--tw-saturate, ) var(--tw-sepia, ) var(--tw-drop-shadow, )}:is(:where(.group\/toast)[data-glass-tone=dark] .group-data-\[glass-tone\=dark\]\/toast\:hover\:text-white):hover{color:var(--color-white)}}.focus-visible\:ring-2:focus-visible{--tw-ring-shadow:var(--tw-ring-inset, ) 0 0 0 calc(2px + var(--tw-ring-offset-width)) var(--tw-ring-color,currentcolor);box-shadow:var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow)}.focus-visible\:ring-\[\#3291FF\]:focus-visible{--tw-ring-color:#3291ff}.focus-visible\:ring-offset-2:focus-visible{--tw-ring-offset-width:2px;--tw-ring-offset-shadow:var(--tw-ring-inset, ) 0 0 0 var(--tw-ring-offset-width) var(--tw-ring-offset-color)}.focus-visible\:outline-2:focus-visible{outline-style:var(--tw-outline-style);outline-width:2px}.focus-visible\:-outline-offset-2:focus-visible{outline-offset:calc(2px * -1)}.focus-visible\:outline-offset-2:focus-visible{outline-offset:2px}.focus-visible\:outline-\[\#3291FF\]:focus-visible{outline-color:#3291ff}.focus-visible\:not-data-pressed\:ring-2:focus-visible:not([data-pressed]){--tw-ring-shadow:var(--tw-ring-inset, ) 0 0 0 calc(2px + var(--tw-ring-offset-width)) var(--tw-ring-color,currentcolor);box-shadow:var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow)}.focus-visible\:not-data-pressed\:ring-\[\#3291FF\]:focus-visible:not([data-pressed]){--tw-ring-color:#3291ff}.active\:scale-\[0\.92\]:active{scale:.92}.active\:scale-\[0\.96\]:active{scale:.96}.active\:scale-\[0\.97\]:active{scale:.97}.active\:cursor-grabbing:active{cursor:grabbing}.disabled\:pointer-events-none:disabled{pointer-events:none}.disabled\:cursor-not-allowed:disabled{cursor:not-allowed}.disabled\:opacity-40:disabled{opacity:.4}:where([data-disabled]) .in-data-disabled\:cursor-default{cursor:default}:where([data-disabled]) .in-data-disabled\:opacity-50{opacity:.5}:where([data-dragging]) .in-data-dragging\:cursor-grabbing{cursor:grabbing}:where([data-invalid]) .in-data-invalid\:text-\[\#FF3B30\]{color:#ff3b30}:where([data-reel-intro]) .in-data-reel-intro\:opacity-0{opacity:0}.has-\[\:focus-visible\]\:outline-2:has(:focus-visible){outline-style:var(--tw-outline-style);outline-width:2px}.has-\[\:focus-visible\]\:outline-offset-4:has(:focus-visible){outline-offset:4px}.has-\[\:focus-visible\]\:outline-\[\#3291FF\]:has(:focus-visible){outline-color:#3291ff}.has-\[input\:disabled\]\:cursor-not-allowed:has(:is(input:disabled)){cursor:not-allowed}.has-\[input\:disabled\]\:opacity-40:has(:is(input:disabled)){opacity:.4}.has-\[\+\[data-open\]\]\:rounded-b-\[18px\]:has(+[data-open]){border-bottom-right-radius:18px;border-bottom-left-radius:18px}.aria-disabled\:pointer-events-none[aria-disabled=true]{pointer-events:none}.aria-disabled\:cursor-default[aria-disabled=true]{cursor:default}.aria-disabled\:opacity-40[aria-disabled=true]{opacity:.4}.data-pressed\:opacity-0[data-pressed]{opacity:0}.data-\[arriving\]\:\[transition\:opacity_\.2s_ease-out_var\(--glass-toast-wait\)\,scale_var\(--glass-toast-time\,\.6s\)_var\(--glass-toast-spring\,linear\(0\,0\.094\,0\.303\,0\.54\,0\.752\,0\.914\,1\.02\,1\.076\,1\.094\,1\.089\,1\.07\,1\.048\,1\.027\,1\.011\,1\,0\.993\,0\.991\,0\.991\,0\.993\,0\.995\,1\)\)_var\(--glass-toast-wait\)\,translate_\.45s_cubic-bezier\(\.22\,1\,\.36\,1\)\,height_\.45s_cubic-bezier\(\.22\,1\,\.36\,1\)\][data-arriving]{transition:opacity .2s ease-out var(--glass-toast-wait),scale var(--glass-toast-time,.6s) var(--glass-toast-spring,linear(0,.094,.303,.54,.752,.914,1.02,1.076,1.094,1.089,1.07,1.048,1.027,1.011,1,.993,.991,.991,.993,.995,1)) var(--glass-toast-wait),translate .45s cubic-bezier(.22,1,.36,1),height .45s cubic-bezier(.22,1,.36,1)}.data-\[closed\]\:not-\[\[hidden\=until-found\]\]\:invisible[data-closed]:not([hidden=until-found]){visibility:hidden}.data-\[destructive\]\:text-red-600[data-destructive]{color:var(--color-red-600)}:is(:where(.group\/glass)[data-glass-tone=dark] .group-data-\[glass-tone\=dark\]\/glass\:data-\[destructive\]\:text-red-400)[data-destructive]{color:var(--color-red-400)}.data-\[disabled\]\:cursor-not-allowed[data-disabled]{cursor:not-allowed}.data-\[disabled\]\:no-underline[data-disabled]{text-decoration-line:none}.data-\[disabled\]\:opacity-40[data-disabled]{opacity:.4}.data-\[ending-style\]\:scale-\[0\.97\][data-ending-style]{scale:.97}.data-\[ending-style\]\:opacity-0[data-ending-style]{opacity:0}.data-\[ending-style\]\:duration-100[data-ending-style]{--tw-duration:.1s;transition-duration:.1s}.data-\[ending-style\]\:duration-150[data-ending-style]{--tw-duration:.15s;transition-duration:.15s}.data-\[ending-style\]\:\[transition\:opacity_\.15s_cubic-bezier\(0\.23\,1\,0\.32\,1\)\,scale_\.15s_cubic-bezier\(0\.23\,1\,0\.32\,1\)\][data-ending-style]{transition:opacity .15s cubic-bezier(.23,1,.32,1),scale .15s cubic-bezier(.23,1,.32,1)}.data-\[ending-style\]\:\[transition\:opacity_var\(--glass-toast-leave\,\.15s\)_ease-out\,scale_var\(--glass-toast-leave\,\.15s\)_ease-out\,translate_\.3s_cubic-bezier\(\.32\,\.72\,0\,1\)\][data-ending-style]{transition:opacity var(--glass-toast-leave,.15s) ease-out,scale var(--glass-toast-leave,.15s) ease-out,translate .3s cubic-bezier(.32,.72,0,1)}.data-\[front\]\:h-\(--toast-height\)[data-front]{height:var(--toast-height)}.data-\[glass-tone\=dark\]\:text-white[data-glass-tone=dark]{color:var(--color-white)}.data-\[glass-tone\=light\]\:text-neutral-900[data-glass-tone=light]{color:var(--color-neutral-900)}.data-\[highlighted\]\:bg-black\/8[data-highlighted]{background-color:#00000014}@supports (color:color-mix(in lab, red, red)){.data-\[highlighted\]\:bg-black\/8[data-highlighted]{background-color:color-mix(in oklab, var(--color-black) 8%, transparent)}}.data-\[highlighted\]\:bg-current\/10[data-highlighted]{background-color:currentColor}@supports (color:color-mix(in lab, red, red)){.data-\[highlighted\]\:bg-current\/10[data-highlighted]{background-color:color-mix(in oklab, currentcolor 10%, transparent)}}.data-\[listed\]\:h-\[calc\(var\(--toast-stack-height\)\+\(var\(--toast-count\)-1\)\*var\(--glass-toast-gap\)\+var\(--glass-toast-head\)\)\][data-listed]{height:calc(var(--toast-stack-height) + (var(--toast-count) - 1) * var(--glass-toast-gap) + var(--glass-toast-head))}.data-\[open\]\:relative[data-open]{position:relative}.data-\[open\]\:my-\[10px\][data-open]{margin-block:10px}.data-\[open\]\:rounded-\[18px\][data-open]{border-radius:18px}.data-\[open\]\:bg-current\/10[data-open]{background-color:currentColor}@supports (color:color-mix(in lab, red, red)){.data-\[open\]\:bg-current\/10[data-open]{background-color:color-mix(in oklab, currentcolor 10%, transparent)}}.data-\[pending\]\:opacity-60[data-pending]{opacity:.6}.data-\[selected\]\:font-semibold[data-selected]{--tw-font-weight:var(--font-weight-semibold);font-weight:var(--font-weight-semibold)}.data-\[shown\]\:scale-100[data-shown]{--tw-scale-x:100%;--tw-scale-y:100%;--tw-scale-z:100%;scale:var(--tw-scale-x) var(--tw-scale-y)}.data-\[shown\]\:opacity-100[data-shown]{opacity:1}.data-\[shown\]\:duration-\[250ms\,150ms\][data-shown]{--tw-duration:.25s,.15s;transition-duration:.25s,.15s}.data-\[side\=bottom\]\:-translate-y-1\/2[data-side=bottom]{--tw-translate-y:calc(calc(1 / 2 * 100%) * -1);translate:var(--tw-translate-x) var(--tw-translate-y)}.data-\[side\=bottom\]\:\[transform\:translateY\(calc\(var\(--anchor-height\)\*-0\.5\)\)\][data-side=bottom]{transform:translateY(calc(var(--anchor-height) * -.5))}.data-\[side\=bottom\]\:\[transform\:translateY\(calc\(var\(--anchor-height\)\*-1\)\)\][data-side=bottom]{transform:translateY(calc(var(--anchor-height) * -1))}.data-\[side\=top\]\:translate-y-1\/2[data-side=top]{--tw-translate-y:calc(1 / 2 * 100%);translate:var(--tw-translate-x) var(--tw-translate-y)}.data-\[side\=top\]\:\[transform\:translateY\(calc\(var\(--anchor-height\)\*0\.5\)\)\][data-side=top]{transform:translateY(calc(var(--anchor-height) * .5))}.data-\[side\=top\]\:\[transform\:translateY\(var\(--anchor-height\)\)\][data-side=top]{transform:translateY(var(--anchor-height))}.data-\[starting-style\]\:scale-\[0\.92\][data-starting-style]{scale:.92}.data-\[starting-style\]\:scale-\[0\.97\][data-starting-style]{scale:.97}.data-\[starting-style\]\:opacity-0[data-starting-style]{opacity:0}.data-\[starting-style\]\:\[transition\:none\][data-starting-style]{transition:none}.data-\[starting-style\]\:data-\[front\]\:\[scale\:var\(--glass-toast-from\,0\.8\)\][data-starting-style][data-front]{scale:var(--glass-toast-from,.8)}.data-\[ending-style\]\:data-\[swipe-direction\=down\]\:\[translate\:0_calc\(var\(--y\)\+100\%\)\][data-ending-style][data-swipe-direction=down]{translate:0 calc(var(--y) + 100%)}.data-\[ending-style\]\:data-\[swipe-direction\=left\]\:\[translate\:-110\%_var\(--y\)\][data-ending-style][data-swipe-direction=left]{translate:-110% var(--y)}.data-\[ending-style\]\:data-\[swipe-direction\=right\]\:\[translate\:110\%_var\(--y\)\][data-ending-style][data-swipe-direction=right]{translate:110% var(--y)}.data-\[ending-style\]\:data-\[swipe-direction\=up\]\:\[translate\:0_calc\(var\(--y\)-100\%\)\][data-ending-style][data-swipe-direction=up]{translate:0 calc(var(--y) - 100%)}.data-\[swiping\]\:\[transition\:none\][data-swiping]{transition:none}@media (prefers-reduced-motion:no-preference){.motion-safe\:text-neutral-400{color:var(--color-neutral-400)}:is(:where(.group\/toast)[data-ending-style] .motion-safe\:group-data-\[ending-style\]\/toast\:\[filter\:blur\(var\(--glass-toast-leave-blur\,10px\)\)\]){filter:blur(var(--glass-toast-leave-blur,10px))}:is(:where(.group\/toast)[data-ending-style] .motion-safe\:group-data-\[ending-style\]\/toast\:\[transition\:filter_var\(--glass-toast-leave\,\.15s\)_linear\(0\.2\,0\.55\,0\.8\,0\.93\,1\)\]){transition:filter var(--glass-toast-leave,.15s) linear(.2,.55,.8,.93,1)}.motion-safe\:data-\[ending-style\]\:\[scale\:calc\(\(1-\(1-var\(--glass-toast-open\)\)\*var\(--glass-toast-index\,var\(--toast-index\)\)\*0\.05\)\*var\(--glass-toast-leave-scale\,1\.03\)\)\][data-ending-style]{scale:calc((1 - (1 - var(--glass-toast-open)) * var(--glass-toast-index,var(--toast-index)) * .05) * var(--glass-toast-leave-scale,1.03))}}@media (prefers-reduced-motion:reduce){.motion-reduce\:block{display:block}.motion-reduce\:hidden{display:none}.motion-reduce\:scale-100{--tw-scale-x:100%;--tw-scale-y:100%;--tw-scale-z:100%;scale:var(--tw-scale-x) var(--tw-scale-y)}.motion-reduce\:scale-100\!{--tw-scale-x:100%!important;--tw-scale-y:100%!important;--tw-scale-z:100%!important;scale:var(--tw-scale-x) var(--tw-scale-y)!important}.motion-reduce\:blur-none{--tw-blur: ;filter:var(--tw-blur, ) var(--tw-brightness, ) var(--tw-contrast, ) var(--tw-grayscale, ) var(--tw-hue-rotate, ) var(--tw-invert, ) var(--tw-saturate, ) var(--tw-sepia, ) var(--tw-drop-shadow, )}.motion-reduce\:blur-none\!{--tw-blur: !important;filter:var(--tw-blur, ) var(--tw-brightness, ) var(--tw-contrast, ) var(--tw-grayscale, ) var(--tw-hue-rotate, ) var(--tw-invert, ) var(--tw-saturate, ) var(--tw-sepia, ) var(--tw-drop-shadow, )!important}.motion-reduce\:\[transition-property\:opacity\]\!{transition-property:opacity!important}.motion-reduce\:transition-none{transition-property:none}.motion-reduce\:\[transition-delay\:0s\]\!{transition-delay:0s!important}:is(:where(.group\/panel)[data-closed] .motion-reduce\:group-data-\[closed\]\/panel\:translate-y-0){--tw-translate-y:0px;translate:var(--tw-translate-x) var(--tw-translate-y)}:is(:where(.group\/item)[data-open] .motion-reduce\:group-data-\[open\]\/item\:scale-100){--tw-scale-x:100%;--tw-scale-y:100%;--tw-scale-z:100%;scale:var(--tw-scale-x) var(--tw-scale-y)}:is(:where(.group\/panel)[data-starting-style] .motion-reduce\:group-data-\[starting-style\]\/panel\:translate-y-0){--tw-translate-y:0px;translate:var(--tw-translate-x) var(--tw-translate-y)}.motion-reduce\:active\:scale-100:active{--tw-scale-x:100%;--tw-scale-y:100%;--tw-scale-z:100%;scale:var(--tw-scale-x) var(--tw-scale-y)}}@media (min-width:40rem){.sm\:text-sm{font-size:var(--text-sm);line-height:var(--tw-leading,var(--text-sm--line-height))}.sm\:text-\[13px\]{font-size:13px}.sm\:\[--glass-open\:1\]{--glass-open:1}}.rtl\:origin-right:where(:dir(rtl),[dir=rtl],[dir=rtl] *){transform-origin:100%}.rtl\:-scale-x-100:where(:dir(rtl),[dir=rtl],[dir=rtl] *){--tw-scale-x:calc(100% * -1);scale:var(--tw-scale-x) var(--tw-scale-y)}.dark\:border-white\/8:where(.dark,.dark *){border-color:#ffffff14}@supports (color:color-mix(in lab, red, red)){.dark\:border-white\/8:where(.dark,.dark *){border-color:color-mix(in oklab, var(--color-white) 8%, transparent)}}.dark\:border-white\/15:where(.dark,.dark *){border-color:#ffffff26}@supports (color:color-mix(in lab, red, red)){.dark\:border-white\/15:where(.dark,.dark *){border-color:color-mix(in oklab, var(--color-white) 15%, transparent)}}.dark\:border-white\/45:where(.dark,.dark *){border-color:#ffffff73}@supports (color:color-mix(in lab, red, red)){.dark\:border-white\/45:where(.dark,.dark *){border-color:color-mix(in oklab, var(--color-white) 45%, transparent)}}.dark\:bg-\[\#282828\]\/\(--glass-card-tint-dark\):where(.dark,.dark *){background-color:#282828}@supports (color:color-mix(in lab, red, red)){.dark\:bg-\[\#282828\]\/\(--glass-card-tint-dark\):where(.dark,.dark *){background-color:color-mix(in oklab, #282828 var(--glass-card-tint-dark), transparent)}}.dark\:bg-\[\#FF5C6C29\]:where(.dark,.dark *){background-color:#ff5c6c29}.dark\:bg-black\/\(--glass-accordion-tint\):where(.dark,.dark *){background-color:#000}@supports (color:color-mix(in lab, red, red)){.dark\:bg-black\/\(--glass-accordion-tint\):where(.dark,.dark *){background-color:color-mix(in oklab, var(--color-black) var(--glass-accordion-tint), transparent)}}.dark\:bg-black\/\(--glass-toast-tint\):where(.dark,.dark *){background-color:#000}@supports (color:color-mix(in lab, red, red)){.dark\:bg-black\/\(--glass-toast-tint\):where(.dark,.dark *){background-color:color-mix(in oklab, var(--color-black) var(--glass-toast-tint), transparent)}}.dark\:bg-neutral-700:where(.dark,.dark *){background-color:var(--color-neutral-700)}.dark\:bg-neutral-900\/70:where(.dark,.dark *){background-color:#171717b3}@supports (color:color-mix(in lab, red, red)){.dark\:bg-neutral-900\/70:where(.dark,.dark *){background-color:color-mix(in oklab, var(--color-neutral-900) 70%, transparent)}}.dark\:bg-white\/10:where(.dark,.dark *){background-color:#ffffff1a}@supports (color:color-mix(in lab, red, red)){.dark\:bg-white\/10:where(.dark,.dark *){background-color:color-mix(in oklab, var(--color-white) 10%, transparent)}}.dark\:bg-white\/\[0\.1\]:where(.dark,.dark *){background-color:#ffffff1a}@supports (color:color-mix(in lab, red, red)){.dark\:bg-white\/\[0\.1\]:where(.dark,.dark *){background-color:color-mix(in oklab, var(--color-white) 10%, transparent)}}.dark\:bg-white\/\[0\.08\]:where(.dark,.dark *){background-color:#ffffff14}@supports (color:color-mix(in lab, red, red)){.dark\:bg-white\/\[0\.08\]:where(.dark,.dark *){background-color:color-mix(in oklab, var(--color-white) 8%, transparent)}}.dark\:text-\[\#FFA3AC\]:where(.dark,.dark *){color:#ffa3ac}.dark\:text-neutral-300:where(.dark,.dark *){color:var(--color-neutral-300)}.dark\:text-neutral-400:where(.dark,.dark *){color:var(--color-neutral-400)}.dark\:text-red-400:where(.dark,.dark *){color:var(--color-red-400)}.dark\:text-white:where(.dark,.dark *){color:var(--color-white)}.dark\:ring-white\/8:where(.dark,.dark *){--tw-ring-color:#ffffff14}@supports (color:color-mix(in lab, red, red)){.dark\:ring-white\/8:where(.dark,.dark *){--tw-ring-color:color-mix(in oklab, var(--color-white) 8%, transparent)}}@media (hover:hover){.dark\:hover\:text-white:where(.dark,.dark *):hover{color:var(--color-white)}}:where([data-invalid]) .dark\:in-data-invalid\:text-\[\#FF453A\]:where(.dark,.dark *){color:#ff453a}.dark\:data-\[highlighted\]\:bg-white\/12:where(.dark,.dark *)[data-highlighted]{background-color:#ffffff1f}@supports (color:color-mix(in lab, red, red)){.dark\:data-\[highlighted\]\:bg-white\/12:where(.dark,.dark *)[data-highlighted]{background-color:color-mix(in oklab, var(--color-white) 12%, transparent)}}@media (prefers-reduced-motion:no-preference){.dark\:motion-safe\:text-neutral-500:where(.dark,.dark *){color:var(--color-neutral-500)}}.data-\[glass-tone\=dark\]\:\[\&_\[data-destructive\]\]\:text-red-400[data-glass-tone=dark] [data-destructive]{color:var(--color-red-400)}.\[\&_svg\]\:size-3 svg{width:calc(var(--spacing) * 3);height:calc(var(--spacing) * 3)}.\[\&_svg\]\:size-3\.5 svg{width:calc(var(--spacing) * 3.5);height:calc(var(--spacing) * 3.5)}.\[\&_svg\]\:size-4 svg{width:calc(var(--spacing) * 4);height:calc(var(--spacing) * 4)}.\[\&_svg\]\:size-5 svg{width:calc(var(--spacing) * 5);height:calc(var(--spacing) * 5)}.\[\&_svg\]\:size-5\! svg{width:calc(var(--spacing) * 5)!important;height:calc(var(--spacing) * 5)!important}.\[\&_svg\]\:size-6 svg{width:calc(var(--spacing) * 6);height:calc(var(--spacing) * 6)}.\[\&_svg\]\:size-8 svg{width:calc(var(--spacing) * 8);height:calc(var(--spacing) * 8)}.\[\&_svg\]\:size-\[18px\] svg{width:18px;height:18px}.\[\&_svg\]\:shrink-0 svg{flex-shrink:0}:where(.\[\:where\(\&\)\]\:text-white){color:var(--color-white)}@media (hover:none){.\[\@media\(hover\:none\)\]\:opacity-100{opacity:1}}[data-closed]+.\[\[data-closed\]\+\&\]\:data-\[closed\]\:-mt-px[data-closed]{margin-top:-1px}[data-glass-host]:not([data-glass-ready]) .\[\[data-glass-host\]\:not\(\[data-glass-ready\]\)_\&\]\:opacity-0,[data-glass-moving] .\[\[data-glass-moving\]_\&\]\:opacity-0{opacity:0}[data-glass-moving] .\[\[data-glass-moving\]_\&\]\:transition-none{transition-property:none}[data-glass-traveling] .\[\[data-glass-traveling\]_\&\]\:text-\[color\:var\(--glass-slide-ink\)\]{color:var(--glass-slide-ink)}[data-glass-traveling] .\[\[data-glass-traveling\]_\&\]\:text-neutral-500{color:var(--color-neutral-500)}[data-glass-traveling] .\[\[data-glass-traveling\]_\&\]\:\[filter\:drop-shadow\(0_0_5px_rgb\(255_255_255\/0\.35\)\)\]{filter:drop-shadow(0 0 5px #ffffff59)}[data-glass-traveling] .dark\:\[\[data-glass-traveling\]_\&\]\:text-neutral-400:where(.dark,.dark *){color:var(--color-neutral-400)}[data-glass-traveling] .dark\:\[\[data-glass-traveling\]_\&\]\:text-white:where(.dark,.dark *){color:var(--color-white)}[data-open]+.\[\[data-open\]\+\&\]\:rounded-t-\[18px\]{border-top-left-radius:18px;border-top-right-radius:18px}}@property --tw-translate-x{syntax:"*";inherits:false;initial-value:0}@property --tw-translate-y{syntax:"*";inherits:false;initial-value:0}@property --tw-translate-z{syntax:"*";inherits:false;initial-value:0}@property --tw-scale-x{syntax:"*";inherits:false;initial-value:1}@property --tw-scale-y{syntax:"*";inherits:false;initial-value:1}@property --tw-scale-z{syntax:"*";inherits:false;initial-value:1}@property --tw-rotate-x{syntax:"*";inherits:false}@property --tw-rotate-y{syntax:"*";inherits:false}@property --tw-rotate-z{syntax:"*";inherits:false}@property --tw-skew-x{syntax:"*";inherits:false}@property --tw-skew-y{syntax:"*";inherits:false}@property --tw-pan-x{syntax:"*";inherits:false}@property --tw-pan-y{syntax:"*";inherits:false}@property --tw-pinch-zoom{syntax:"*";inherits:false}@property --tw-border-style{syntax:"*";inherits:false;initial-value:solid}@property --tw-leading{syntax:"*";inherits:false}@property --tw-font-weight{syntax:"*";inherits:false}@property --tw-tracking{syntax:"*";inherits:false}@property --tw-ordinal{syntax:"*";inherits:false}@property --tw-slashed-zero{syntax:"*";inherits:false}@property --tw-numeric-figure{syntax:"*";inherits:false}@property --tw-numeric-spacing{syntax:"*";inherits:false}@property --tw-numeric-fraction{syntax:"*";inherits:false}@property --tw-shadow{syntax:"*";inherits:false;initial-value:0 0 #0000}@property --tw-shadow-color{syntax:"*";inherits:false}@property --tw-shadow-alpha{syntax:"<percentage>";inherits:false;initial-value:100%}@property --tw-inset-shadow{syntax:"*";inherits:false;initial-value:0 0 #0000}@property --tw-inset-shadow-color{syntax:"*";inherits:false}@property --tw-inset-shadow-alpha{syntax:"<percentage>";inherits:false;initial-value:100%}@property --tw-ring-color{syntax:"*";inherits:false}@property --tw-ring-shadow{syntax:"*";inherits:false;initial-value:0 0 #0000}@property --tw-inset-ring-color{syntax:"*";inherits:false}@property --tw-inset-ring-shadow{syntax:"*";inherits:false;initial-value:0 0 #0000}@property --tw-ring-inset{syntax:"*";inherits:false}@property --tw-ring-offset-width{syntax:"<length>";inherits:false;initial-value:0}@property --tw-ring-offset-color{syntax:"*";inherits:false;initial-value:#fff}@property --tw-ring-offset-shadow{syntax:"*";inherits:false;initial-value:0 0 #0000}@property --tw-outline-style{syntax:"*";inherits:false;initial-value:solid}@property --tw-blur{syntax:"*";inherits:false}@property --tw-brightness{syntax:"*";inherits:false}@property --tw-contrast{syntax:"*";inherits:false}@property --tw-grayscale{syntax:"*";inherits:false}@property --tw-hue-rotate{syntax:"*";inherits:false}@property --tw-invert{syntax:"*";inherits:false}@property --tw-opacity{syntax:"*";inherits:false}@property --tw-saturate{syntax:"*";inherits:false}@property --tw-sepia{syntax:"*";inherits:false}@property --tw-drop-shadow{syntax:"*";inherits:false}@property --tw-drop-shadow-color{syntax:"*";inherits:false}@property --tw-drop-shadow-alpha{syntax:"<percentage>";inherits:false;initial-value:100%}@property --tw-drop-shadow-size{syntax:"*";inherits:false}@property --tw-backdrop-blur{syntax:"*";inherits:false}@property --tw-backdrop-brightness{syntax:"*";inherits:false}@property --tw-backdrop-contrast{syntax:"*";inherits:false}@property --tw-backdrop-grayscale{syntax:"*";inherits:false}@property --tw-backdrop-hue-rotate{syntax:"*";inherits:false}@property --tw-backdrop-invert{syntax:"*";inherits:false}@property --tw-backdrop-opacity{syntax:"*";inherits:false}@property --tw-backdrop-saturate{syntax:"*";inherits:false}@property --tw-backdrop-sepia{syntax:"*";inherits:false}@property --tw-duration{syntax:"*";inherits:false}@property --tw-ease{syntax:"*";inherits:false}@property --tw-content{syntax:"*";inherits:false;initial-value:""}
